@@ -24,6 +24,7 @@ aiaudiojs is on the ai*js 1.0-track surface. Public names remain stable unless a
 
 ## Boundaries
 
+- The Howler peer is pinned to 2.2.4 because the Web Audio playback race fixes rely on its private `_onresume` queue and `_playLock` flag. Before widening the range, rerun the “Web Audio playback races” tests in `test/howler-real.test.ts` against the new Howler version.
 - Howler remains the only peer runtime. This package does not replace Howler sprites, codecs, or HTML5 fallback behaviour.
 - Master volume is shared through Howler global state; multiple controllers can affect each other.
 - The master `volume` (option and setter) normalises rather than throws: `NaN` and other non-numeric input become `0`, and values outside `[0, 1]` are clamped.

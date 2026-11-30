@@ -17,6 +17,7 @@ const tsc = join(repoRoot, "node_modules", "typescript", "bin", "tsc");
 const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
   name: string;
   type: string;
+  peerDependencies: { howler: string };
   exports: Record<string, unknown>;
 };
 
@@ -84,6 +85,10 @@ function typecheck(consumerType: "commonjs" | "module"): { code: number; out: st
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test("pins the Howler peer to the version verified for Web Audio playback races", () => {
+  expect(pkg.peerDependencies.howler).toBe("2.2.4");
+});
 
 describe("package.json exports type resolution (node16)", () => {
   test("ESM consumer (type: module) typechecks every subpath", () => {

@@ -7,8 +7,10 @@ Thin Web Audio shell over Howler.js with ai*js lifecycle conventions: idempotent
 ## Install
 
 ```bash
-pnpm add aiaudiojs howler
+pnpm add aiaudiojs howler@2.2.4
 ```
+
+The Howler peer is pinned to 2.2.4 because the Web Audio playback race fixes rely on its private `_onresume` queue and `_playLock` flag. Before widening the range, rerun the “Web Audio playback races” tests in `test/howler-real.test.ts` against the new Howler version.
 
 ```ts
 import { createAudio } from "aiaudiojs";

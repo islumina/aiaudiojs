@@ -20,8 +20,10 @@ Thin Web Audio shell over Howler.js with ai*js lifecycle conventions: idempotent
 ## Install
 
 ```bash
-pnpm add aiaudiojs howler
+pnpm add aiaudiojs howler@2.2.4
 ```
+
+The Howler peer is pinned to 2.2.4 because the Web Audio playback race fixes rely on its private `_onresume` queue and `_playLock` flag. Before widening the range, rerun the “Web Audio playback races” tests in `test/howler-real.test.ts` against the new Howler version.
 
 ```ts
 import { createAudio } from "aiaudiojs";
@@ -87,6 +89,8 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 ## [Unreleased]
 
 ### Breaking
+
+- Narrowed the Howler peer range from `^2.2.4` to `2.2.4`. Install `howler@2.2.4` for the Web Audio playback race fixes.
 
 - `engines.node` is now `>=22.0.0` (was `>=18.0.0`). Node 18 and 20 are end-of-life and were never tested in CI. CI now runs Node 22, 24 and 26; releases publish from Node 26 (Active LTS).
 
@@ -186,6 +190,7 @@ aiaudiojs is on the ai*js 1.0-track surface. Public names remain stable unless a
 
 ## Boundaries
 
+- The Howler peer is pinned to 2.2.4 because the Web Audio playback race fixes rely on its private `_onresume` queue and `_playLock` flag. Before widening the range, rerun the “Web Audio playback races” tests in `test/howler-real.test.ts` against the new Howler version.
 - Howler remains the only peer runtime. This package does not replace Howler sprites, codecs, or HTML5 fallback behaviour.
 - Master volume is shared through Howler global state; multiple controllers can affect each other.
 - The master `volume` (option and setter) normalises rather than throws: `NaN` and other non-numeric input become `0`, and values outside `[0, 1]` are clamped.

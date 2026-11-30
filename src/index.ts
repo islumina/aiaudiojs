@@ -568,7 +568,7 @@ class SoundImpl implements Sound {
       _onresume?: { fn: () => void }[];
       _playLock?: boolean;
     };
-    // Howler 2.2.4 appends playWebAudio here synchronously when the context
+    // The peer is pinned to Howler 2.2.4: it appends playWebAudio when the context
     // is suspended. Guard only the callback installed by this call: removing
     // a listener during unload is too late once _emit has captured it.
     const index = howl._onresume?.length ?? 0;
@@ -740,8 +740,8 @@ class SoundImpl implements Sound {
     // itself from the set, so iterate a snapshot.
     for (const c of [...this._abortCleanups]) c();
     this._abortCleanups.clear();
-    // unload() calls stop() on active voices. A Web Audio play lock would
-    // queue those stops until after unload has already deleted their nodes.
+    // In pinned Howler 2.2.4, _playLock queues the stops that unload() needs
+    // to run before it deletes the active voices' nodes.
     const howl = this.howl as Howl & { _webAudio?: boolean; _playLock?: boolean };
     if (howl._webAudio) howl._playLock = false;
     this.howl.unload();

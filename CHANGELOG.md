@@ -6,6 +6,8 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ### Breaking
 
+- Narrowed the Howler peer range from `^2.2.4` to `2.2.4`. Install `howler@2.2.4` for the Web Audio playback race fixes.
+
 - `engines.node` is now `>=22.0.0` (was `>=18.0.0`). Node 18 and 20 are end-of-life and were never tested in CI. CI now runs Node 22, 24 and 26; releases publish from Node 26 (Active LTS).
 
 ### Fixed

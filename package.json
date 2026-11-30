@@ -64,7 +64,7 @@
     "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm verify:docs && pnpm coverage && pnpm build && pnpm verify:exports && pnpm verify:llms && pnpm check:size"
   },
   "peerDependencies": {
-    "howler": "^2.2.4"
+    "howler": "2.2.4"
   },
   "peerDependenciesMeta": {
     "howler": {
