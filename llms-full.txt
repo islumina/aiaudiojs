@@ -98,6 +98,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 - A queued Web Audio resume stays pending until its own source starts. An earlier play notification can no longer allow a duplicate start, and a play listener can immediately pause and resume the voice.
 - Disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
+- The `dist/index.js` gzip budget rises from 2600 B to 2700 B. The two Web Audio playback race fixes above add 68 B (2668 B measured), and keeping them minimal took priority over refactoring unrelated code to fit.
 
 ### Changes
 
