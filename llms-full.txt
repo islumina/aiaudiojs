@@ -90,6 +90,10 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 - `engines.node` is now `>=22.0.0` (was `>=18.0.0`). Node 18 and 20 are end-of-life and were never tested in CI. CI now runs Node 22, 24 and 26; releases publish from Node 26 (Active LTS).
 
+### Fixed
+
+- Disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
+
 ### Changes
 
 - Fixed: calling `resume()` twice on a paused voice while the `AudioContext` is suspended (Howler autoSuspend, an iOS interruption) no longer starts two buffer sources once the context resumes; the first `resume()` is now tracked like a queued `play()`, so the second skips that voice and returns `-1`, and `stop()` silences the one source that starts.

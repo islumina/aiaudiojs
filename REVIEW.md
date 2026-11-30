@@ -12,6 +12,7 @@ Current review state after the 2026-09-29 ai*js 0.6.0 pass. Historical fixed ite
 ## Fixed Summary
 
 - Dispose and `disposeAll()` are idempotent, unload managed Howls, and reject every in-flight `load()` with `AudioDisposedError` immediately (0.6.0; earlier releases waited for Howler's decode, which may never finish).
+- Web Audio disposal stops active loops and suppresses queued starts even between Howler dispatching a resume and the start callback running (Unreleased).
 - `load()` settles on the first of load / loaderror / abort / dispose and detaches every listener, so a late Howler `load` never adds an orphaned `Sound` (0.5.8); it also settles when Howler emits synchronously inside `new Howl()`.
 - `unlock()` and equal-power crossfade treat Howler's `ctx === null` as "no AudioContext", and `unlock()` never throws synchronously.
 - `resume()` filters ended voices, returns `-1` when nothing resumes, and never replays a voice whose `play()` is still queued behind the AudioContext; a queued play rejected with `playerror` no longer leaks its `play` listener (0.6.0).
