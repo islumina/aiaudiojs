@@ -615,4 +615,46 @@ describe("Web Audio playback races", () => {
       expect(ctx.sources).toHaveLength(before);
     });
   }
+
+  it("an older play notification cannot clear a pending resume", async () => {
+    const { audio, sound, ctx, suspend, unlock } = await setup();
+    const id = sound.play();
+    sound.pause(id);
+    suspend();
+    expect(sound.resume(id)).toBe(id);
+    await vi.advanceTimersByTimeAsync(10);
+    const duplicate = sound.resume(id);
+    const before = ctx.sources.length;
+    await unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    sound.stop(id);
+    audio.disposeAll();
+    const started = ctx.sources.slice(before).filter((source) => source.start.mock.calls.length);
+    const active = started.filter((source) => !source.stop.mock.calls.length);
+    expect({ duplicate, starts: started.length, active: active.length }).toEqual({
+      duplicate: -1,
+      starts: 1,
+      active: 0,
+    });
+  });
+
+  it("a play listener can pause and resume the just-started voice", async () => {
+    const { audio, sound, suspend, unlock } = await setup();
+    suspend();
+    const id = sound.play();
+    let resumed: number | undefined;
+    sound.nativeHowl.once(
+      "play",
+      () => {
+        sound.pause(id);
+        resumed = sound.resume(id);
+      },
+      id,
+    );
+    await unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(resumed).toBe(id);
+    expect(sound.nativeHowl.playing(id)).toBe(true);
+    audio.disposeAll();
+  });
 });

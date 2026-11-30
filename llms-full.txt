@@ -92,6 +92,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ### Fixed
 
+- A queued Web Audio resume stays pending until its own source starts. An earlier play notification can no longer allow a duplicate start, and a play listener can immediately pause and resume the voice.
 - Disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
 
 ### Changes

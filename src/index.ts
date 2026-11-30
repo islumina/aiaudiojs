@@ -543,7 +543,7 @@ class SoundImpl implements Sound {
   // paused: replaying it from resume() would queue a SECOND start and orphan
   // the first buffer source. Every howl.play() goes through pend(), from
   // play() and resume() alike, so a resume() that itself gets queued is
-  // tracked too. Each id leaves the set on its Howler `play` (or `playerror`).
+  // tracked too. A Web Audio id leaves the set as its queued start runs.
   private readonly _pendingPlays = new Set<number>();
 
   constructor(
@@ -573,23 +573,24 @@ class SoundImpl implements Sound {
     // a listener during unload is too late once _emit has captured it.
     const index = howl._onresume?.length ?? 0;
     const id = howl.play(spriteOrId);
-    const queued = howl._onresume?.[index];
-    if (queued) {
-      const play = queued.fn;
-      queued.fn = () => {
-        if (!this._disposed) play();
-      };
-    }
     if (howl._playLock === true) {
-      // The queued voice either starts (`play`) or, under the HTML5 fallback,
-      // is rejected (`playerror`, never followed by `play`). Either ends the
-      // pending state; detach the twin listener so neither is left behind.
-      this._pendingPlays.add(id);
-      const settled = (): void => {
-        this._pendingPlays.delete(id);
-        this.howl.off("play", settled, id).off("playerror", settled, id);
-      };
-      this.howl.once("play", settled, id).once("playerror", settled, id);
+      const pending = this._pendingPlays;
+      pending.add(id);
+      const queued = howl._onresume?.[index];
+      if (queued) {
+        const play = queued.fn;
+        queued.fn = () => {
+          pending.delete(id);
+          if (!this._disposed) play();
+        };
+      } else {
+        // HTML5 playback settles through play or playerror.
+        const settled = (): void => {
+          pending.delete(id);
+          howl.off("play", settled, id).off("playerror", settled, id);
+        };
+        howl.once("play", settled, id).once("playerror", settled, id);
+      }
     }
     return id;
   }
