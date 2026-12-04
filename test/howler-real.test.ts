@@ -572,3 +572,89 @@ describe("R14. fade() with from === to or ms === 0", () => {
     });
   });
 });
+
+describe("Web Audio playback races", () => {
+  async function setup() {
+    vi.useFakeTimers();
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    fake = installFakeWebAudio("running", () => promise);
+    const audio = createAudio({ autoUnlock: false });
+    quietHowler(Howler);
+    const sound = await loadFlushed(audio, WAV);
+    const ctx = fake.ctx();
+    const suspend = () => {
+      ctx.state = "suspended";
+      (Howler as unknown as { state: string }).state = "suspended";
+    };
+    const unlock = async () => {
+      ctx.state = "running";
+      resolve();
+      await promise;
+    };
+    return { audio, sound, ctx, suspend, unlock };
+  }
+
+  for (const timing of ["before resume", "after resume dispatch"] as const) {
+    it(`disposeAll ${timing} stops the loop and cancels the queued start`, async () => {
+      const { audio, sound, ctx, suspend, unlock } = await setup();
+      sound.play({ loop: true });
+      await vi.advanceTimersByTimeAsync(10);
+      const loop = ctx.sources.find((source) => source.loop && !source.stop.mock.calls.length);
+      const before = ctx.sources.length;
+      expect(loop?.start).toHaveBeenCalledOnce();
+      suspend();
+      sound.play();
+      if (timing === "after resume dispatch") await unlock();
+      audio.disposeAll();
+      if (timing === "before resume") await unlock();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(loop?.stop).toHaveBeenCalledOnce();
+      expect(ctx.sources).toHaveLength(before);
+    });
+  }
+
+  it("an older play notification cannot clear a pending resume", async () => {
+    const { audio, sound, ctx, suspend, unlock } = await setup();
+    const id = sound.play();
+    sound.pause(id);
+    suspend();
+    expect(sound.resume(id)).toBe(id);
+    await vi.advanceTimersByTimeAsync(10);
+    const duplicate = sound.resume(id);
+    const before = ctx.sources.length;
+    await unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    sound.stop(id);
+    audio.disposeAll();
+    const started = ctx.sources.slice(before).filter((source) => source.start.mock.calls.length);
+    const active = started.filter((source) => !source.stop.mock.calls.length);
+    expect({ duplicate, starts: started.length, active: active.length }).toEqual({
+      duplicate: -1,
+      starts: 1,
+      active: 0,
+    });
+  });
+
+  it("a play listener can pause and resume the just-started voice", async () => {
+    const { audio, sound, suspend, unlock } = await setup();
+    suspend();
+    const id = sound.play();
+    let resumed: number | undefined;
+    sound.nativeHowl.once(
+      "play",
+      () => {
+        sound.pause(id);
+        resumed = sound.resume(id);
+      },
+      id,
+    );
+    await unlock();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(resumed).toBe(id);
+    expect(sound.nativeHowl.playing(id)).toBe(true);
+    audio.disposeAll();
+  });
+});

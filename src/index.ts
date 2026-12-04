@@ -543,7 +543,7 @@ class SoundImpl implements Sound {
   // paused: replaying it from resume() would queue a SECOND start and orphan
   // the first buffer source. Every howl.play() goes through pend(), from
   // play() and resume() alike, so a resume() that itself gets queued is
-  // tracked too. Each id leaves the set on its Howler `play` (or `playerror`).
+  // tracked too. A Web Audio id leaves the set as its queued start runs.
   private readonly _pendingPlays = new Set<number>();
 
   constructor(
@@ -563,19 +563,34 @@ class SoundImpl implements Sound {
     if (this._disposed) throw new AudioDisposedError(SOUND_DISPOSED);
   }
 
-  // Records `id` in `_pendingPlays` when the howl.play() that just returned it
-  // was queued behind Howler's play lock. Returns `id`.
-  private pend(id: number): number {
-    if ((this.howl as unknown as { _playLock?: boolean })._playLock === true) {
-      // The queued voice either starts (`play`) or, under the HTML5 fallback,
-      // is rejected (`playerror`, never followed by `play`). Either ends the
-      // pending state; detach the twin listener so neither is left behind.
-      this._pendingPlays.add(id);
-      const settled = (): void => {
-        this._pendingPlays.delete(id);
-        this.howl.off("play", settled, id).off("playerror", settled, id);
-      };
-      this.howl.once("play", settled, id).once("playerror", settled, id);
+  private pend(spriteOrId: string | number): number {
+    const howl = this.howl as Howl & {
+      _onresume?: { fn: () => void }[];
+      _playLock?: boolean;
+    };
+    // The peer is pinned to Howler 2.2.4: it appends playWebAudio when the context
+    // is suspended. Guard only the callback installed by this call: removing
+    // a listener during unload is too late once _emit has captured it.
+    const index = howl._onresume?.length ?? 0;
+    const id = howl.play(spriteOrId);
+    if (howl._playLock === true) {
+      const pending = this._pendingPlays;
+      pending.add(id);
+      const queued = howl._onresume?.[index];
+      if (queued) {
+        const play = queued.fn;
+        queued.fn = () => {
+          pending.delete(id);
+          if (!this._disposed) play();
+        };
+      } else {
+        // HTML5 playback settles through play or playerror.
+        const settled = (): void => {
+          pending.delete(id);
+          howl.off("play", settled, id).off("playerror", settled, id);
+        };
+        howl.once("play", settled, id).once("playerror", settled, id);
+      }
     }
     return id;
   }
@@ -595,7 +610,7 @@ class SoundImpl implements Sound {
     // would then clobber that voice's volume / rate / loop. Naming the
     // `__default` sprite (which Howler always defines; load() adds no sprites)
     // skips that branch and still plays the full buffer.
-    const id = this.pend(this.howl.play("__default"));
+    const id = this.pend("__default");
     // Per-id volume is a RELATIVE [0,1] value; the master is applied exactly
     // once via Howler's global gain (`Howler.volume`). Defaulting this to the
     // masterVolume would double-attenuate (Howler global × per-id default →
@@ -683,9 +698,9 @@ class SoundImpl implements Sound {
       if (this._pendingPlays.has(s._id)) continue;
       if (id !== undefined) {
         if (s._id !== id) continue;
-        return this.pend(this.howl.play(id));
+        return this.pend(id);
       }
-      last = this.pend(this.howl.play(s._id));
+      last = this.pend(s._id);
     }
     return last;
   }
@@ -725,6 +740,10 @@ class SoundImpl implements Sound {
     // itself from the set, so iterate a snapshot.
     for (const c of [...this._abortCleanups]) c();
     this._abortCleanups.clear();
+    // In pinned Howler 2.2.4, _playLock queues the stops that unload() needs
+    // to run before it deletes the active voices' nodes.
+    const howl = this.howl as Howl & { _webAudio?: boolean; _playLock?: boolean };
+    if (howl._webAudio) howl._playLock = false;
     this.howl.unload();
     this.state.sounds.delete(this);
   }

@@ -6,7 +6,15 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ### Breaking
 
+- Narrowed the Howler peer range from `^2.2.4` to `2.2.4`. Install `howler@2.2.4` for the Web Audio playback race fixes.
+
 - `engines.node` is now `>=22.0.0` (was `>=18.0.0`). Node 18 and 20 are end-of-life and were never tested in CI. CI now runs Node 22, 24 and 26; releases publish from Node 26 (Active LTS).
+
+### Fixed
+
+- A queued Web Audio resume stays pending until its own source starts. An earlier play notification can no longer allow a duplicate start, and a play listener can immediately pause and resume the voice.
+- Disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
+- The `dist/index.js` gzip budget rises from 2600 B to 2700 B. The two Web Audio playback race fixes above add 68 B (2668 B measured), and keeping them minimal took priority over refactoring unrelated code to fit.
 
 ### Changes
 

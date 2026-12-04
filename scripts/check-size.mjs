@@ -55,7 +55,12 @@ const budgets = {
   //   - dispose() settling in-flight load() calls immediately;
   //   - play() rate validation, the queued-play `playerror` twin listener,
   //     and the `aiaudiojs: ` prefix on every AudioError message.
-  "dist/index.js": 2_600,
+  //
+  // Unreleased: bumped 2600 → 2700 B (maintainer-approved 2026-11-30). The two
+  // Web Audio playback race fixes (cancel deferred starts on dispose, settle
+  // a pending play at its own source start) measure 2668 B, 68 B over 2600.
+  // The fix was kept minimal instead of refactoring unrelated code to fit.
+  "dist/index.js": 2_700,
 };
 
 const failures = [];

@@ -12,10 +12,11 @@ Current review state after the 2026-09-29 ai*js 0.6.0 pass. Historical fixed ite
 ## Fixed Summary
 
 - Dispose and `disposeAll()` are idempotent, unload managed Howls, and reject every in-flight `load()` with `AudioDisposedError` immediately (0.6.0; earlier releases waited for Howler's decode, which may never finish).
+- Web Audio disposal stops active loops and suppresses queued starts even between Howler dispatching a resume and the start callback running (Unreleased). The Howler peer is pinned to 2.2.4 for this and the queued resume fix.
 - `load()` settles on the first of load / loaderror / abort / dispose and detaches every listener, so a late Howler `load` never adds an orphaned `Sound` (0.5.8); it also settles when Howler emits synchronously inside `new Howl()`.
 - `unlock()` and equal-power crossfade treat Howler's `ctx === null` as "no AudioContext", and `unlock()` never throws synchronously.
 - `resume()` filters ended voices, returns `-1` when nothing resumes, and never replays a voice whose `play()` is still queued behind the AudioContext; a queued play rejected with `playerror` no longer leaks its `play` listener (0.6.0).
-- `resume()` tracks a replay that Howler queues behind a suspended context like a queued `play()`, so a second `resume()` before the context runs skips that voice instead of starting a second, unstoppable buffer source (Unreleased).
+- `resume()` tracks a replay that Howler queues behind a suspended context like a queued `play()`, so a second `resume()` before the context runs skips that voice instead of starting a second, unstoppable buffer source. The pending Web Audio start completes in its own start callback, so older notifications and pauses inside a play listener cannot misclassify the voice (Unreleased).
 - `Sound.play()` always starts a new voice, rejects a non-finite `rate` with `AudioError` before starting one (0.6.0), and its `signal` teardown reads the live loop flag and treats `playerror` as terminal.
 - `Sound.fade()` rejects `AudioError` for `from` / `to` outside finite `[0, 1]` and for a non-finite or negative `ms`, before `Howl.fade()` runs, and never throws synchronously (0.6.0).
 - `Sound.fade()` sets `to` directly when `from === to` or `ms === 0`, so Howler's fade can no longer write `NaN` into a voice volume or leave a never-completing interval running (Unreleased).
