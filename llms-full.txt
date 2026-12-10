@@ -15,7 +15,7 @@ The short index lives at `llms.txt` (see https://llmstxt.org/).
 
 Thin Web Audio shell over Howler.js with ai*js lifecycle conventions: idempotent `dispose()`, `AbortSignal` support, explicit `unlock()`, and first-class `crossfade()`.
 
-> **Status: 0.7.0 - stable 1.0-track surface.** Howler remains a peer dependency; the package ships the root entry only.
+> **Status: 0.7.1 - stable 1.0-track surface.** Howler remains a peer dependency; the package ships the root entry only.
 
 ## Install
 
@@ -86,7 +86,7 @@ MIT
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
-## [Unreleased]
+## [0.7.1] - 2026-12-10
 
 - Fixed: `Sound.play({ signal })` now attaches `signal.addEventListener` before starting a Howler voice, and `Audio.load(url, signal)` now attaches `signal.addEventListener` before constructing `new Howl(...)` or registering teardown (detaching it if `new Howl(...)` throws), so a malformed `signal` never orphans a playing voice, constructs an unloaded `Howl`, or throws during `dispose()`.
 
