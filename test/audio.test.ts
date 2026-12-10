@@ -1710,3 +1710,29 @@ describe("Q. master volume normalisation", () => {
     audio.dispose();
   });
 });
+
+describe("R. malformed AbortSignal cleanup safety", () => {
+  it("R1. Sound.play({ signal }) throws TypeError before starting a voice when signal.addEventListener throws", async () => {
+    const audio = createAudio({ autoUnlock: false });
+    const sfx = await audio.load("sfx.mp3");
+    const playSpy = vi.spyOn(sfx.nativeHowl, "play");
+
+    expect(() => sfx.play({ signal: { aborted: false } as unknown as AbortSignal })).toThrow(
+      TypeError,
+    );
+    expect(() => sfx.play({ signal: false as unknown as AbortSignal })).toThrow(TypeError);
+    expect(playSpy).not.toHaveBeenCalled();
+    expect(() => audio.dispose()).not.toThrow();
+  });
+
+  it("R2. Audio.load(url, signal) rejects before constructing Howl or registering teardown when signal.addEventListener throws", async () => {
+    const audio = createAudio({ autoUnlock: false });
+    const badObj = { aborted: false } as unknown as AbortSignal;
+    const badFalse = false as unknown as AbortSignal;
+
+    await expect(audio.load("sfx.mp3", badObj)).rejects.toThrow(TypeError);
+    await expect(audio.load("sfx.mp3", badFalse)).rejects.toThrow(TypeError);
+    expect(() => lastHowl()).toThrow("no Howl constructed yet");
+    expect(() => audio.dispose()).not.toThrow();
+  });
+});

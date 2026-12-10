@@ -1,6 +1,6 @@
 # aiaudiojs Review
 
-Current review state after the 2026-09-29 ai*js 0.6.0 pass. Historical fixed items were summarised to keep the repo lightweight.
+Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed items were summarised to keep the repo lightweight.
 
 ## Current Known Issues / Backlog
 
@@ -11,16 +11,17 @@ Current review state after the 2026-09-29 ai*js 0.6.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- `Sound.play({ signal })` and `Audio.load(url, signal)` attach `signal.addEventListener` before starting a voice or constructing `new Howl(...)` (detaching on constructor throw), so a malformed `signal` never orphans a voice, leaks a `Howl`, or breaks `dispose()`.
 - Dispose and `disposeAll()` are idempotent, unload managed Howls, and reject every in-flight `load()` with `AudioDisposedError` immediately (0.6.0; earlier releases waited for Howler's decode, which may never finish).
-- Web Audio disposal stops active loops and suppresses queued starts even between Howler dispatching a resume and the start callback running (Unreleased). The Howler peer is pinned to 2.2.4 for this and the queued resume fix.
+- Web Audio disposal stops active loops and suppresses queued starts even between Howler dispatching a resume and the start callback running (0.7.0). The Howler peer is pinned to 2.2.4 for this and the queued resume fix.
 - `load()` settles on the first of load / loaderror / abort / dispose and detaches every listener, so a late Howler `load` never adds an orphaned `Sound` (0.5.8); it also settles when Howler emits synchronously inside `new Howl()`.
 - `unlock()` and equal-power crossfade treat Howler's `ctx === null` as "no AudioContext", and `unlock()` never throws synchronously.
 - `resume()` filters ended voices, returns `-1` when nothing resumes, and never replays a voice whose `play()` is still queued behind the AudioContext; a queued play rejected with `playerror` no longer leaks its `play` listener (0.6.0).
-- `resume()` tracks a replay that Howler queues behind a suspended context like a queued `play()`, so a second `resume()` before the context runs skips that voice instead of starting a second, unstoppable buffer source. The pending Web Audio start completes in its own start callback, so older notifications and pauses inside a play listener cannot misclassify the voice (Unreleased).
+- `resume()` tracks a replay that Howler queues behind a suspended context like a queued `play()`, so a second `resume()` before the context runs skips that voice instead of starting a second, unstoppable buffer source. The pending Web Audio start completes in its own start callback, so older notifications and pauses inside a play listener cannot misclassify the voice (0.7.0).
 - `Sound.play()` always starts a new voice, rejects a non-finite `rate` with `AudioError` before starting one (0.6.0), and its `signal` teardown reads the live loop flag and treats `playerror` as terminal.
 - `Sound.fade()` rejects `AudioError` for `from` / `to` outside finite `[0, 1]` and for a non-finite or negative `ms`, before `Howl.fade()` runs, and never throws synchronously (0.6.0).
-- `Sound.fade()` sets `to` directly when `from === to` or `ms === 0`, so Howler's fade can no longer write `NaN` into a voice volume or leave a never-completing interval running (Unreleased).
-- Crossfade stops, when the duration elapses, the outgoing voices whose ids it captured before `to` started (ids, not Howler's recyclable `Sound` objects, so a `from` voice started mid-crossfade is left playing), scopes the linear incoming fade to the new voice, supports `crossfade(s, s)` and ping-pong crossfades, and adds `CrossfadeOptions.loop`; abort stops nothing (0.6.0). Linear `crossfade()` now also scopes each outgoing fade to its captured id (`from.nativeHowl.fade(1, 0, durationMs, id)`) so `crossfade(s, s)` never double-fades `toId`, and `crossfade()` checks `Number.isFinite(dur * 1000)` before calling `to.play()` so huge finite durations reject cleanly without starting an orphaned voice (Unreleased).
+- `Sound.fade()` sets `to` directly when `from === to` or `ms === 0`, so Howler's fade can no longer write `NaN` into a voice volume or leave a never-completing interval running (0.7.0).
+- Crossfade stops, when the duration elapses, the outgoing voices whose ids it captured before `to` started (ids, not Howler's recyclable `Sound` objects, so a `from` voice started mid-crossfade is left playing), scopes the linear incoming fade to the new voice, supports `crossfade(s, s)` and ping-pong crossfades, and adds `CrossfadeOptions.loop`; abort stops nothing (0.6.0). Linear `crossfade()` now also scopes each outgoing fade to its captured id (`from.nativeHowl.fade(1, 0, durationMs, id)`) so `crossfade(s, s)` never double-fades `toId`, and `crossfade()` checks `Number.isFinite(dur * 1000)` before calling `to.play()` so huge finite durations reject cleanly without starting an orphaned voice (0.7.0).
 - Every `setTimeout` delay goes through one `clampDelay` helper (2,147,483,647 ms), so huge fade / crossfade durations no longer fire at once (0.6.0).
 - Equal-power crossfade applies master volume exactly once, schedules piecewise `linearRampToValueAtTime` ramps (no `setValueCurveAtTime` window for Howler's gain writes to collide with), freezes cleanly on abort even when the freeze throws, and reports a suspended context with its own `AudioError`.
 - HTML5 fallback and unexpected Howler internals throw named `AudioError` rather than orphaning started voices; crossfade reads `from`'s voices before `to` starts (0.6.0).
@@ -28,7 +29,7 @@ Current review state after the 2026-09-29 ai*js 0.6.0 pass. Historical fixed ite
 - `autoUnlock` listens on activation-triggering events (`touchend` / `pointerup` / `keydown`) and keeps retrying until `resume()` leaves the context running.
 - `package.json` `exports` nests `types` under `import` / `require` (`require.types` → `dist/index.d.cts`), fixing TS1479 for `node16` / `nodenext` CommonJS consumers; `verify-exports` walks nested conditions and `test/exports.test.ts` type-checks both (0.6.0).
 - The unit suites share one spec-faithful Howler mock (`test/howler-mock.ts`) with play-lock queuing, the bare-`play()` resume branch, sync-emit and `ctx: null` modes, and gain params enforcing the Web Audio curve-overlap and non-finite rules, with a regression test per finding above; `pnpm typecheck` covers `test/` (0.6.0).
-- `dist/index.js` budget is 2,700 B (measured 2,676 B); the reasons are itemised in `scripts/check-size.mjs`.
+- `dist/index.js` budget is 2,700 B (measured 2,683 B); the reasons are itemised in `scripts/check-size.mjs`.
 - JSDoc for `PlayOptions`, `AudioOptions.volume`, `Audio.volume`, `CrossfadeOptions`, `Sound.resume`, `Sound.fade`, `Sound.dispose`, `Audio.dispose` / `disposeAll`, `Audio.load` and `Audio.crossfade` matches implemented behaviour.
 
 ## Verification Baseline

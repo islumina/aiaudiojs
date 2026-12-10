@@ -605,70 +605,45 @@ class SoundImpl implements Sound {
     if (!Number.isFinite(rate)) {
       throw new AudioError("aiaudiojs: play rate must be a finite number");
     }
+    const signal = opts?.signal;
+    const howl = this.howl;
+    let id = -1;
+    let onEnd: (() => void) | undefined;
+    let cleanup: (() => void) | undefined;
+    if (signal !== undefined && !signal.aborted) {
+      onEnd = (): void => {
+        if (!howl.loop(id)) cleanup!();
+      };
+      const onAbort = (): void => {
+        howl.stop(id);
+        cleanup!();
+      };
+      cleanup = (): void => {
+        signal.removeEventListener("abort", onAbort);
+        howl.off("end", onEnd!, id).off("stop", cleanup!, id).off("playerror", cleanup!, id);
+        this._abortCleanups.delete(cleanup!);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
     // Always start a NEW voice. A bare Howl.play() resumes the single paused,
     // not-ended voice when exactly one exists, and the per-id setters below
     // would then clobber that voice's volume / rate / loop. Naming the
     // `__default` sprite (which Howler always defines; load() adds no sprites)
     // skips that branch and still plays the full buffer.
-    const id = this.pend("__default");
+    id = this.pend("__default");
     // Per-id volume is a RELATIVE [0,1] value; the master is applied exactly
     // once via Howler's global gain (`Howler.volume`). Defaulting this to the
     // masterVolume would double-attenuate (Howler global × per-id default →
     // mv²) and make voices started before vs after a master change diverge in
     // loudness (AUD-B-02). Default is therefore 1, not masterVolume.
-    this.howl.volume(opts?.volume ?? 1, id);
-    this.howl.rate(rate, id);
-    this.howl.loop(looping, id);
-    const signal = opts?.signal;
-    if (signal !== undefined) {
-      if (signal.aborted) {
-        this.howl.stop(id);
-      } else {
-        // Capture howl in a local so cleanup closures are self-contained.
-        const howl = this.howl;
-        let onAbort: (() => void) | undefined;
-
-        // Remove the abort listener and detach howl event listeners.
-        const cleanup = (): void => {
-          if (onAbort !== undefined) {
-            signal.removeEventListener("abort", onAbort);
-            onAbort = undefined;
-          }
-          howl.off("end", onEnd, id);
-          howl.off("stop", onStop, id);
-          howl.off("playerror", onPlayError, id);
-          this._abortCleanups.delete(cleanup);
-        };
-
-        // Howler per-id end/stop callbacks — natural sound termination. For a
-        // LOOPING voice, Howler fires `end` at every loop boundary while
-        // playback continues, so cleanup there would tear down the abort
-        // wiring mid-playback (AUD-R-01); only a non-loop `end` terminates the
-        // voice. `stop` always terminates, looping or not. Read the LIVE loop
-        // flag (`howl.loop(id)`) rather than the `looping` value captured at
-        // play() time: a loop flag flipped later via `nativeHowl` would
-        // otherwise make this decision stale in either direction.
-        const onEnd = (_id: number): void => {
-          if (!howl.loop(id)) cleanup();
-        };
-        const onStop = (_id: number): void => cleanup();
-        // HTML5 fallback: a rejected `node.play()` (e.g. autoplay policy)
-        // emits only `playerror`, never `end`/`stop`, so without this the
-        // abort wiring (and this Howl, via its closure) would be retained
-        // indefinitely.
-        const onPlayError = (_id: number): void => cleanup();
-
-        onAbort = (): void => {
-          howl.stop(id);
-          cleanup();
-        };
-
-        signal.addEventListener("abort", onAbort, { once: true });
-        howl.on("end", onEnd, id);
-        howl.on("stop", onStop, id);
-        howl.on("playerror", onPlayError, id);
-        this._abortCleanups.add(cleanup);
-      }
+    howl.volume(opts?.volume ?? 1, id);
+    howl.rate(rate, id);
+    howl.loop(looping, id);
+    if (signal?.aborted) {
+      howl.stop(id);
+    } else if (cleanup !== undefined) {
+      howl.on("end", onEnd!, id).on("stop", cleanup, id).on("playerror", cleanup, id);
+      this._abortCleanups.add(cleanup);
     }
     return id;
   }
@@ -895,15 +870,16 @@ export function createAudio(opts?: AudioOptions): Audio {
       // once() attached after the constructor returns never fires and the
       // promise never settles. Howler invokes them via setTimeout, so `howl`
       // is assigned and `cancel` registered by the time they run.
+      if (signal !== undefined) signal.addEventListener("abort", onAbort, { once: true });
       let howl: Howl;
       try {
         howl = new Howl({ src: [url], preload: true, onload, onloaderror });
       } catch (err) {
+        signal?.removeEventListener("abort", onAbort);
         // e.g. a malformed base64 data URI makes Howler's atob() throw.
         throw new AudioError(`aiaudiojs: load failed: ${String(err)}`);
       }
       state.teardown.add(cancel);
-      signal?.addEventListener("abort", onAbort, { once: true });
     });
   }
 

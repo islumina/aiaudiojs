@@ -71,6 +71,12 @@ describe("R1. load() with a synchronous Howler emit inside the constructor", () 
     quietHowler(Howler);
     const err = await audio.load("data:audio/wav;base64,@@@not-base64@@@").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AudioError);
+    const ac = new AbortController();
+    const removeSpy = vi.spyOn(ac.signal, "removeEventListener");
+    await expect(
+      audio.load("data:audio/wav;base64,@@@not-base64@@@", ac.signal),
+    ).rejects.toBeInstanceOf(AudioError);
+    expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
     audio.disposeAll();
   });
 });

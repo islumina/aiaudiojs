@@ -2,6 +2,10 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
+## [Unreleased]
+
+- Fixed: `Sound.play({ signal })` now attaches `signal.addEventListener` before starting a Howler voice, and `Audio.load(url, signal)` now attaches `signal.addEventListener` before constructing `new Howl(...)` or registering teardown (detaching it if `new Howl(...)` throws), so a malformed `signal` never orphans a playing voice, constructs an unloaded `Howl`, or throws during `dispose()`.
+
 ## [0.7.0] - 2026-12-10
 
 ### Breaking
