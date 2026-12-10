@@ -123,6 +123,7 @@ describe("A. backward-compat linear path", () => {
   it("A2: curve: 'linear' is identical to no curve — calls Howl.fade(), no setValueCurveAtTime", async () => {
     vi.useFakeTimers();
     const { audio, from, to } = await makeAudioWithSounds();
+    from.play();
     const fadeSpy = vi.spyOn(from.nativeHowl, "fade");
     const fadeSpy2 = vi.spyOn(to.nativeHowl, "fade");
     const p = audio.crossfade(from, to, { duration: 1, curve: "linear" });

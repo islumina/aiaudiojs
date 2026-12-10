@@ -90,20 +90,18 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ### Breaking
 
-- Narrowed the Howler peer range from `^2.2.4` to `2.2.4`. Install `howler@2.2.4` for the Web Audio playback race fixes.
-
+- Narrowed the Howler peer range from `^2.2.4` to `2.2.4` (and pinned `devDependencies.howler` to `2.2.4`). Install `howler@2.2.4` for the Web Audio playback race fixes.
 - `engines.node` is now `>=22.0.0` (was `>=18.0.0`). Node 18 and 20 are end-of-life and were never tested in CI. CI now runs Node 22, 24 and 26; releases publish from Node 26 (Active LTS).
-
-### Fixed
-
-- A queued Web Audio resume stays pending until its own source starts. An earlier play notification can no longer allow a duplicate start, and a play listener can immediately pause and resume the voice.
-- Disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
-- The `dist/index.js` gzip budget rises from 2600 B to 2700 B. The two Web Audio playback race fixes above add 68 B (2668 B measured), and keeping them minimal took priority over refactoring unrelated code to fit.
 
 ### Changes
 
+- Changed: the `dist/index.js` gzip budget rises from 2,600 B to 2,700 B (measured 2,676 B). The two Web Audio playback race fixes below add 68 B (2,668 B), and scoping linear `crossfade()` outgoing fades plus guarding `duration * 1000` finiteness adds 8 B; keeping the fixes minimal took priority over refactoring unrelated code to fit.
+- Fixed: a queued Web Audio resume stays pending until its own source starts. An earlier play notification can no longer allow a duplicate start, and a play listener can immediately pause and resume the voice.
+- Fixed: disposing a sound while another Web Audio play is waiting to start now stops its active loops and cancels the queued start, even after Howler has dispatched the resume event.
 - Fixed: calling `resume()` twice on a paused voice while the `AudioContext` is suspended (Howler autoSuspend, an iOS interruption) no longer starts two buffer sources once the context resumes; the first `resume()` is now tracked like a queued `play()`, so the second skips that voice and returns `-1`, and `stop()` silences the one source that starts.
 - Fixed: `Sound.fade(v, v, ms)` and `Sound.fade(from, to, 0)` now set the volume to `to` directly instead of calling `Howl.fade()`, whose zero-length division wrote `NaN` into the voice volume and whose `from === to` fade never completed, leaving a 4 ms interval running; the promise still resolves after `ms`. Through `nativeHowl`, these two calls now emit Howler's `volume` event instead of `fade`.
+- Fixed: linear `crossfade()` now fades each captured outgoing voice by id (`from.nativeHowl.fade(1, 0, durationMs, id)`) instead of calling an un-scoped `fade(1, 0, durationMs)`, so `crossfade(s, s, ...)` never double-fades the newly started incoming voice.
+- Fixed: `crossfade()` now checks `Number.isFinite(duration * 1000)` before calling `to.play()`, so a huge finite `duration` (e.g. `1e306`) rejects with `AudioError` without starting an orphaned incoming voice.
 
 ## [0.6.0] - 2026-09-29
 

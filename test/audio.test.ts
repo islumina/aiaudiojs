@@ -1347,10 +1347,11 @@ describe("M. crossfade completion, loop option and argument checks", () => {
     audio.dispose();
   });
 
-  it("M2. linear: the outgoing fade covers every `from` voice; the incoming fade targets only the started voice", async () => {
+  it("M2. linear: the outgoing fade covers every `from` voice by id; the incoming fade targets only the started voice", async () => {
     vi.useFakeTimers();
     const { audio, a, b } = await setup();
-    a.play({ loop: true });
+    const a1 = a.play({ loop: true });
+    const a2 = a.play();
     const bOld = b.play();
     b.pause(bOld); // an unrelated paused voice on `to`
     const fadeA = vi.spyOn(a.nativeHowl, "fade");
@@ -1358,7 +1359,10 @@ describe("M. crossfade completion, loop option and argument checks", () => {
     const p = audio.crossfade(a, b, { duration: 2 });
     const bNew = active(b)[0];
     expect(bNew).toBeDefined();
-    expect(fadeA.mock.calls).toEqual([[1, 0, 2000]]);
+    expect(fadeA.mock.calls).toEqual([
+      [1, 0, 2000, a1],
+      [1, 0, 2000, a2],
+    ]);
     expect(fadeB.mock.calls).toEqual([[0, 1, 2000, bNew]]);
     await vi.advanceTimersByTimeAsync(2000);
     await p;
@@ -1406,7 +1410,7 @@ describe("M. crossfade completion, loop option and argument checks", () => {
     audio.dispose();
   });
 
-  it("M5. linear crossfade(s, s): the old voice stops at completion and the new one keeps playing", async () => {
+  it("M5. linear crossfade(s, s): the old voice stops at completion and the new one keeps playing without double-fading", async () => {
     vi.useFakeTimers();
     const { audio, a } = await setup();
     const old = a.play({ loop: true });
@@ -1414,9 +1418,10 @@ describe("M. crossfade completion, loop option and argument checks", () => {
     const p = audio.crossfade(a, a, { duration: 1, loop: true });
     const fresh = active(a).find((id) => id !== old) as number;
     expect(fresh).toBeDefined();
-    // Outgoing (id-less) first, then the incoming fade on the new voice wins.
+    // Outgoing fade is scoped to the captured outgoing id(s) so `fresh` is
+    // never faded 1 -> 0 before its incoming 0 -> 1 fade.
     expect(fadeSpy.mock.calls).toEqual([
-      [1, 0, 1000],
+      [1, 0, 1000, old],
       [0, 1, 1000, fresh],
     ]);
     await vi.advanceTimersByTimeAsync(1000);
@@ -1495,6 +1500,23 @@ describe("M. crossfade completion, loop option and argument checks", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
     expect(voice(a, aId)?._ended).toBe(true);
+    audio.dispose();
+  });
+
+  it("M10. huge finite duration overflowing duration * 1000 rejects AudioError without starting a `to` voice", async () => {
+    const { audio, a, b } = await setup();
+    a.play({ loop: true });
+    for (const curve of ["linear", "equal-power"] as const) {
+      let p: Promise<void> | undefined;
+      expect(() => {
+        p = audio.crossfade(a, b, { duration: 1e306, curve });
+      }).not.toThrow();
+      await expect(p).rejects.toBeInstanceOf(AudioError);
+      await expect(p).rejects.toThrow(
+        /^aiaudiojs: crossfade duration must be a finite number > 0$/,
+      );
+    }
+    expect(mh(b)._sounds).toHaveLength(0);
     audio.dispose();
   });
 });

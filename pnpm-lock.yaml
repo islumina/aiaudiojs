@@ -204,7 +204,7 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       howler:
-        specifier: ^2.2.4
+        specifier: 2.2.4
         version: 2.2.4
       tsup:
         specifier: ^9.0.0

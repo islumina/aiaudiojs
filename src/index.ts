@@ -419,9 +419,9 @@ interface HowlWithSounds {
 
 // Single guarded entry point for every `_sounds` private-internal reach-in
 // (resume enumeration, crossfade voice capture + gain access). Howler is a
-// `^2.2.4` peer, so a 2.3.x could rename or drop `_sounds`; mapping a missing
-// shape to a named `AudioError` here keeps every call site degrading the same
-// way instead of crashing with a raw TypeError (AUD-B-03).
+// `2.2.4` peer, so a future version could rename or drop `_sounds`; mapping a
+// missing shape to a named `AudioError` here keeps every call site degrading
+// the same way instead of crashing with a raw TypeError (AUD-B-03).
 function getSounds(howl: Howl): HowlInternalSound[] {
   const raw = (howl as unknown as Partial<HowlWithSounds>)._sounds;
   if (!Array.isArray(raw)) {
@@ -756,7 +756,7 @@ class SoundImpl implements Sound {
 /**
  * Construct an Audio instance backed by Howler.js.
  *
- * Requires `howler@^2.2.4` as a peer dependency.
+ * Requires `howler@2.2.4` as a peer dependency.
  *
  * @example
  * ```ts
@@ -948,7 +948,7 @@ export function createAudio(opts?: AudioOptions): Audio {
     // would hang the timer (AUD-S-02). This runs before any voice starts, so a
     // rejection never orphans one.
     const dur = cfOpts?.duration;
-    if (!isNum(dur) || dur <= 0) {
+    if (!isNum(dur) || dur <= 0 || !Number.isFinite(dur * 1000)) {
       return Promise.reject(
         new AudioError("aiaudiojs: crossfade duration must be a finite number > 0"),
       );
@@ -1025,11 +1025,12 @@ export function createAudio(opts?: AudioOptions): Audio {
       };
     } else {
       // Per-voice fade endpoints are RELATIVE [0,1] values (AUD-B-02).
-      // Outgoing: every voice of `from`, 1 -> 0. Incoming: only the voice this
-      // call started, 0 -> 1 — an id-less fade would also ramp up `to`'s other
-      // voices (e.g. a voice a previous crossfade faded out). Aborting cannot
-      // cancel Howler's fades, so the abort side effect stays a no-op.
-      from.nativeHowl.fade(1, 0, durationMs);
+      // Outgoing: each captured voice of `from`, 1 -> 0 (id-scoped so
+      // crossfade(s, s) never double-fades `toId`). Incoming: only the voice
+      // this call started, 0 -> 1 — an id-less fade would also ramp up `to`'s
+      // other voices (e.g. a voice a previous crossfade faded out). Aborting
+      // cannot cancel Howler's fades, so the abort side effect stays a no-op.
+      for (const id of outgoingIds) from.nativeHowl.fade(1, 0, durationMs, id);
       to.nativeHowl.fade(0, 1, durationMs, toId);
     }
     return resolveAfterWithAbort(durationMs, signal, onAbort, () => {
