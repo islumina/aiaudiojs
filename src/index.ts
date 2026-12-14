@@ -314,10 +314,9 @@ export interface Audio {
   crossfade(from: Sound, to: Sound, opts: CrossfadeOptions): Promise<void>;
 
   /**
-   * Master volume. Getting/setting this reads/writes Howler's GLOBAL
-   * `Howler.volume()` — it does not iterate or scope to this Audio
-   * instance's own Sounds, so it also affects any other `Audio` instance
-   * or direct Howler usage sharing the page.
+   * The getter returns this controller's last configured master volume.
+   * The setter also writes to Howler's shared master gain. Changes made by
+   * other controllers or direct Howler calls affect playback across the page.
    */
   volume: number;
 
