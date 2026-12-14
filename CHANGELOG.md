@@ -11,6 +11,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 - A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
 - Document that the volume getter returns the controller’s last setting and the setter updates Howler’s shared gain.
 - Document the millisecond overflow check and which outgoing voices receive a linear fade.
+- Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
 
 ## [0.7.1] - 2026-12-10
 

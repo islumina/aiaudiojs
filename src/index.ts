@@ -16,10 +16,10 @@ import { Howl, Howler } from "howler";
  */
 export interface AudioOptions {
   /**
-   * If true (default), the first user gesture (touchend / pointerup /
-   * keydown) on the page calls `Howler.ctx.resume()` and detaches the
-   * listeners once the context is actually running. Set false if you want
-   * to wire the unlock manually via {@link Audio.unlock}.
+   * If true (default), each touchend, pointerup or keydown retries
+   * `Howler.ctx.resume()` until the context is running. A gesture also
+   * detaches the listeners if Howler has no AudioContext. Set false to
+   * handle unlock manually via {@link Audio.unlock}.
    */
   autoUnlock?: boolean;
 
