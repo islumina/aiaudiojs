@@ -884,7 +884,8 @@ export function createAudio(opts?: AudioOptions): Audio {
       }
       const touched = [...outgoing, [toId, incoming] as const];
       const now = ctx.currentTime;
-      const { sin, cos } = (curves ??= { sin: buildCurve(Math.sin), cos: buildCurve(Math.cos) });
+      curves ??= { sin: buildCurve(Math.sin), cos: buildCurve(Math.cos) };
+      const { sin, cos } = curves;
       for (const [, voice] of touched) {
         const gain = voice._node?.gain;
         if (!gain) continue;
