@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAudio } from "../src/index.js";
-import { settledWithin } from "../test/fake-web-audio.js";
-import { __resetMock } from "../test/howler-mock.js";
+import { settledWithin } from "./fake-web-audio.js";
+import { __resetMock } from "./howler-mock.js";
 
-vi.mock("howler", () => import("../test/howler-mock.js"));
+vi.mock("howler", () => import("./howler-mock.js"));
 
 let audio: ReturnType<typeof createAudio>;
 beforeEach(() => {

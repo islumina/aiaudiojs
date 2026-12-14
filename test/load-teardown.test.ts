@@ -7,7 +7,7 @@ import {
   quietHowler,
   resetHowler,
   WAV,
-} from "../test/fake-web-audio.js";
+} from "./fake-web-audio.js";
 
 let fake: ReturnType<typeof installFakeWebAudio>;
 
