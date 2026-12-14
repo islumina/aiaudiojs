@@ -92,6 +92,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 - A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
 - Changing the loop flag in an end listener keeps cancellation attached until the voice actually ends.
 - Aborting an equal-power crossfade skips disposed and recycled voices and freezes the surviving participants.
+- A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
 
 ## [0.7.1] - 2026-12-10
 

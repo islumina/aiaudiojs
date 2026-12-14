@@ -11,6 +11,8 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
+
 - Aborting an equal-power crossfade skips disposed and recycled voices and freezes the surviving participants.
 
 - A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.

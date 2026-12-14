@@ -467,47 +467,6 @@ const isNum = (v: unknown, max = Number.MAX_VALUE): v is number =>
 // is clamped instead (no timer chaining).
 const clampDelay = (ms: number): number => Math.min(ms, 2_147_483_647);
 
-/**
- * Shared resolve-after-duration-with-abort lifecycle for both crossfade paths.
- *
- * Resolves the returned promise after `durationMs` (normal completion), running
- * `onComplete()` first. If `signal` aborts first, runs `onAbort()` instead (the
- * path-specific side effect — e.g. freezing the equal-power ramps; a no-op for
- * the linear path) and resolves early. BOTH paths clear the timer and remove
- * the abort listener, so neither callback can run after the other and the
- * abort handler can never outlive the crossfade (AUD-C-01, prior-wave M1).
- */
-function resolveAfterWithAbort(
-  durationMs: number,
-  signal: AbortSignal | undefined,
-  onAbort: () => void,
-  onComplete: () => void,
-): Promise<void> {
-  return new Promise<void>((resolve) => {
-    let done = false;
-    const finish = (aborted: boolean): void => {
-      // First of timer / abort wins, even if the other fires re-entrantly from
-      // inside the winner's side effect.
-      if (done) return;
-      done = true;
-      // try/finally: if a side effect throws (e.g. an engine rejecting the
-      // equal-power freeze), the promise still settles and nothing stays
-      // armed. The exception propagates out of the abort listener / timer
-      // callback and is reported there.
-      try {
-        (aborted ? onAbort : onComplete)();
-      } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbortEvent);
-        resolve();
-      }
-    };
-    const onAbortEvent = (): void => finish(true);
-    const timer = setTimeout(() => finish(false), clampDelay(durationMs));
-    signal?.addEventListener("abort", onAbortEvent, { once: true });
-  });
-}
-
 // ---------------------------------------------------------------------------
 // SoundImpl — per-buffer handle wrapping a single Howl
 // ---------------------------------------------------------------------------
@@ -962,11 +921,28 @@ export function createAudio(opts?: AudioOptions): Audio {
       for (const [id] of outgoing) from.nativeHowl.fade(1, 0, durationMs, id);
       to.nativeHowl.fade(0, 1, durationMs, toId);
     }
-    return resolveAfterWithAbort(durationMs, signal, onAbort, () => {
-      // Normal completion: stop the ramped outgoing voices so a looping `from`
-      // does not play on silently (and is not ramped back up by a later
-      // ping-pong crossfade). After an abort the caller owns both voices.
-      if (!from.disposed) for (const [id] of outgoing) from.nativeHowl.stop(id);
+    return new Promise<void>((resolve) => {
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Claim completion before any Howler callback can re-enter through abort.
+      const finish = (aborted: boolean): void => {
+        if (done) return;
+        done = true;
+        try {
+          if (aborted) onAbort();
+          else if (!from.disposed) {
+            for (const [id] of outgoing) from.nativeHowl.stop(id);
+          }
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", onAbortEvent);
+          resolve();
+        }
+      };
+      const onAbortEvent = (): void => finish(true);
+      signal?.addEventListener("abort", onAbortEvent, { once: true });
+      if (signal?.aborted) onAbortEvent();
+      else if (!done) timer = setTimeout(finish, clampDelay(durationMs), false);
     });
   }
 
