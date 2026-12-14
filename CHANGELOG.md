@@ -12,6 +12,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 - Document that the volume getter returns the controller’s last setting and the setter updates Howler’s shared gain.
 - Document the millisecond overflow check and which outgoing voices receive a linear fade.
 - Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
+- Link the package documentation to stability, review and release notes available outside the npm tarball.
 
 ## [0.7.1] - 2026-12-10
 

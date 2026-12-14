@@ -11,6 +11,8 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- Link the package documentation to stability, review and release notes available outside the npm tarball.
+
 - Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
 
 - Document the millisecond overflow check and which outgoing voices receive a linear fade.
