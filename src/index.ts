@@ -87,8 +87,9 @@ export type CrossfadeCurve = "linear" | "equal-power";
  */
 export interface CrossfadeOptions {
   /**
-   * Crossfade duration in seconds. Must be a finite number `> 0`. The
-   * completion timer is clamped to 2,147,483,647 ms (about 24.8 days).
+   * Crossfade duration in seconds. Must be positive and remain finite when
+   * converted to milliseconds. The completion timer is clamped to
+   * 2,147,483,647 ms (about 24.8 days).
    */
   duration: number;
   /**
@@ -243,8 +244,8 @@ export interface Audio {
    * Crossfade between two loaded sounds over `opts.duration` seconds.
    *
    * @remarks
-   * Default `'linear'` curve delegates to `Howl.fade()`: every voice of `from`
-   * ramps 1 -> 0 and the one voice this call starts on `to` ramps 0 -> 1.
+   * The default `'linear'` curve uses `Howl.fade()`. Each voice already
+   * playing on `from` ramps 1 -> 0. The new voice on `to` ramps 0 -> 1.
    * Aborting via `opts.signal` clears the resolve timer but cannot stop the
    * in-flight Howler ramp (both continue silently). Opt-in
    * `curve: 'equal-power'` (0.3.0) schedules sin/cos ramps on the AudioContext
@@ -272,10 +273,10 @@ export interface Audio {
    *   no `_node.gain`) or the AudioContext is not running. `from`'s voices are
    *   read before `to` starts; if `to` has already started when a check fails,
    *   its voice is stopped before the throw, so no silent orphan is left.
-   * - **Rejected (a returned promise):** `AudioError` when `opts` is missing or
-   *   `opts.duration` is not a finite number `> 0`; `DOMException("AbortError")`
-   *   when `opts.signal` is already aborted at call time. Both of these are
-   *   checked before any voice is started, so a rejection never orphans a voice.
+   * - **Rejected (a returned promise):** A missing `opts` or a duration that
+   *   fails the constraints in {@link CrossfadeOptions.duration} rejects with
+   *   `AudioError`. An already-aborted signal rejects with `DOMException("AbortError")`.
+   *   These checks run before any voice starts.
    *
    * **F2 — concurrent crossfades on the same Sound:** Once a new `crossfade()`
    * starts on a `Sound`, any `AbortController` that was issued for a *previous*

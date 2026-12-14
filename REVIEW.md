@@ -11,6 +11,8 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- Document the millisecond overflow check and which outgoing voices receive a linear fade.
+
 - Document that the volume getter returns the controller’s last setting and the setter updates Howler’s shared gain.
 
 - A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
