@@ -8,6 +8,11 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 | --- | --- | --- | --- |
 | P3 | Multi-instance master volume | Documented | `Howler.volume()` is global, so multiple `Audio` controllers can overwrite master volume. Prefer one controller per app/scene. |
 | P3 | Family numeric-validation rule outside `fade` / `crossfade` / `play` rate | Deferred | The ai*js 0.6.0 rule says a non-finite numeric argument reports `AudioError`, but three lenient paths remain: the master `volume` (option and setter) normalises `NaN` to `0` and clamps to `[0, 1]` (a documented, tested AUD-S-02 contract); `PlayOptions.volume` outside `[0, 1]` (including `NaN`) is silently ignored by Howler; non-integer sound ids are no-ops in Howler. deferred: each is a new throw on a previously lenient, documented path that the 0.6.0 decisions did not cover, and `play()` volume/rate ranges (`> 1`, `rate <= 0`) need a maintainer call on the contract to freeze at 1.0. Only the crashing case (a non-finite `rate`, which threw a raw Web Audio `TypeError` after the voice had started) was fixed in 0.6.0. |
+| P3 | Replacing an active Howler fade | Deferred | A flat fade can leave the stored volume at the previous target. Repeating the setter emits another notification and intervening in a queued setter changes event order. |
+| P3 | Mixed HTML5 and Web Audio crossfade | Deferred | An HTML5 outgoing voice with a Web Audio incoming voice currently skips the outgoing ramp. Rejecting this combination would add a throw. |
+| P3 | Structurally incomplete Sound arguments | Deferred | A value with `disposed: false` and missing methods can throw a native TypeError. Enforcing AudioError would change the error class for JavaScript callers. |
+| P3 | Crossfade signal registration before playback | Deferred | A throwing signal registration can follow voice startup. Moving registration before a consumer-provided Sound.play changes callback ordering. |
+| P3 | Scheduled gain on pool reuse | Deferred | Howler can reuse a GainNode carrying a previous equal-power schedule. Clearing it on every new play could also cancel automation installed through nativeHowl. |
 
 ## Fixed Summary
 
