@@ -16,10 +16,11 @@ import { Howl, Howler } from "howler";
  */
 export interface AudioOptions {
   /**
-   * If true (default), each touchend, pointerup or keydown retries
-   * `Howler.ctx.resume()` until the context is running. A gesture also
-   * detaches the listeners if Howler has no AudioContext. Set false to
-   * handle unlock manually via {@link Audio.unlock}.
+   * If true (default), each user gesture (touchend / pointerup / keydown)
+   * on the page retries `Howler.ctx.resume()` and detaches the listeners
+   * once the context is actually running. A gesture also detaches them if
+   * Howler has no AudioContext. Set false if you want to wire the unlock
+   * manually via {@link Audio.unlock}.
    */
   autoUnlock?: boolean;
 
@@ -87,8 +88,8 @@ export type CrossfadeCurve = "linear" | "equal-power";
  */
 export interface CrossfadeOptions {
   /**
-   * Crossfade duration in seconds. Must be positive and remain finite when
-   * converted to milliseconds. The completion timer is clamped to
+   * Crossfade duration in seconds. Must be a finite number `> 0` and remain
+   * finite when converted to milliseconds. The completion timer is clamped to
    * 2,147,483,647 ms (about 24.8 days).
    */
   duration: number;
@@ -244,8 +245,8 @@ export interface Audio {
    * Crossfade between two loaded sounds over `opts.duration` seconds.
    *
    * @remarks
-   * The default `'linear'` curve uses `Howl.fade()`. Each voice already
-   * playing on `from` ramps 1 -> 0. The new voice on `to` ramps 0 -> 1.
+   * The default `'linear'` curve delegates to `Howl.fade()`: every playing voice
+   * of `from` ramps 1 -> 0 and the one voice this call starts on `to` ramps 0 -> 1.
    * Aborting via `opts.signal` clears the resolve timer but cannot stop the
    * in-flight Howler ramp (both continue silently). Opt-in
    * `curve: 'equal-power'` (0.3.0) schedules sin/cos ramps on the AudioContext
@@ -273,10 +274,11 @@ export interface Audio {
    *   no `_node.gain`) or the AudioContext is not running. `from`'s voices are
    *   read before `to` starts; if `to` has already started when a check fails,
    *   its voice is stopped before the throw, so no silent orphan is left.
-   * - **Rejected (a returned promise):** A missing `opts` or a duration that
-   *   fails the constraints in {@link CrossfadeOptions.duration} rejects with
-   *   `AudioError`. An already-aborted signal rejects with `DOMException("AbortError")`.
-   *   These checks run before any voice starts.
+   * - **Rejected (a returned promise):** `AudioError` when `opts` is missing or
+   *   {@link CrossfadeOptions.duration} is not a finite number `> 0` that remains
+   *   finite in milliseconds. `DOMException("AbortError")` when `opts.signal` is
+   *   already aborted at call time. These checks run before any voice starts,
+   *   so neither rejection orphans a voice.
    *
    * **F2 — concurrent crossfades on the same Sound:** Once a new `crossfade()`
    * starts on a `Sound`, any `AbortController` that was issued for a *previous*
@@ -316,8 +318,9 @@ export interface Audio {
 
   /**
    * The getter returns this controller's last configured master volume.
-   * The setter also writes to Howler's shared master gain. Changes made by
-   * other controllers or direct Howler calls affect playback across the page.
+   * The setter writes to Howler's global `Howler.volume()` without iterating
+   * over this controller's Sounds. Other `Audio` instances and direct Howler
+   * calls share the same master gain and affect playback across the page.
    */
   volume: number;
 
@@ -385,12 +388,13 @@ function buildCurve(wave: (angle: number) => number): Float32Array {
 interface HowlInternalSound {
   // Howler's per-play sound id (matches the value returned by `Howl.play()`).
   _id?: number;
-  // Web Audio mode: `_node` is a GainNode (has `.gain`). HTML5 mode: `_node`
-  // is an <audio> element (no `.gain`), so the field is optional.
+  // Web Audio mode: `_node` is a GainNode whose `.gain` is the per-voice volume
+  // param (default path: `bufferSource -> _node -> Howler.masterGain`). HTML5
+  // mode: `_node` is an <audio> element with no `.gain`, so the field is optional.
   _node?: { gain?: AudioParam };
   // Howler's source-of-truth per-sound volume. We sync it to the crossfade's
-  // terminal value so a later `Howler.mute()` / re-`play()` re-derives the
-  // correct gain instead of the pre-crossfade value.
+  // terminal value so a later `Howl.mute(false, id)` / re-`play(id)` re-derives
+  // the correct gain instead of the pre-crossfade value.
   _volume?: number;
   // Howler marks idle/stopped pool voices `_paused === true`; playing voices
   // `false`. Undefined in test mocks (treated as not paused → included).
@@ -581,7 +585,11 @@ class SoundImpl implements Sound {
     // skips that branch and still plays the full buffer.
     try {
       id = this.pend("__default");
-      // Howler applies master gain globally, so per-play volume defaults to 1.
+      // Per-id volume is a RELATIVE [0,1] value; the master is applied exactly
+      // once via Howler's global gain (`Howler.volume`). Defaulting this to the
+      // masterVolume would double-attenuate (Howler global × per-id default →
+      // mv²) and make voices started before vs after a master change diverge in
+      // loudness (AUD-B-02). Default is therefore 1, not masterVolume.
       howl.volume(opts?.volume ?? 1, id);
       howl.rate(rate, id);
       howl.loop(looping, id);
@@ -777,11 +785,18 @@ export function createAudio(opts?: AudioOptions): Audio {
       }
       if (signal?.aborted === true) throw new DOMException("Load aborted", "AbortError");
       let howl: Howl | undefined;
-      // The first event removes the teardown hook. Howler may still deliver
-      // callbacks it captured before off(), including after a failed preload.
+      // The first load / loaderror / abort / dispose settles the promise. Later
+      // calls are no-ops: `cancel` is in `state.teardown` only while the load is pending.
+      // The winner removes it and detaches every listener. Howler may still
+      // deliver callbacks it captured before off(), including after a failed
+      // preload. A late load (decode finishing after an abort) therefore cannot
+      // add a SoundImpl nobody holds to `state.sounds` (REVIEW.md P2, 0.5.8).
       const settle = (err?: Error): void => {
         if (!state.teardown.delete(cancel)) return;
         signal?.removeEventListener("abort", onAbort);
+        // This Howl is freshly built here and not yet exposed, so the only
+        // listeners on it are the `onload` / `onloaderror` handlers below.
+        // A bare off() clears every Howler event listener on it.
         howl?.off();
         if (err) {
           howl?.unload();
@@ -793,6 +808,8 @@ export function createAudio(opts?: AudioOptions): Audio {
         }
       };
       const onAbort = (): void => settle(new DOMException("Load aborted", "AbortError"));
+      // dispose() / disposeAll() settle an in-flight load immediately instead
+      // of waiting for Howler's decode (which may never finish).
       const cancel = (): void => settle(new AudioDisposedError(AUDIO_DISPOSED));
       const onloaderror = (_id: unknown, err: unknown): void =>
         settle(new AudioError(`aiaudiojs: load failed: ${String(err)}`));
@@ -806,6 +823,12 @@ export function createAudio(opts?: AudioOptions): Audio {
       }
       try {
         if (!state.teardown.has(cancel)) return;
+        // Install the handlers before howl.load(): a buffer-cache hit, missing
+        // codec / extension or Howler.noAudio can emit `load` / `loaderror`
+        // synchronously inside it. Howler's _emit schedules only listeners
+        // present at emit time, so a later once() could leave the promise
+        // unsettled. It invokes them via setTimeout; by then `howl` is
+        // assigned and `cancel` has already been registered.
         howl = new Howl({ src: [url], preload: false, onload: () => settle(), onloaderror });
         if (!state.teardown.has(cancel)) {
           howl.unload();
@@ -816,6 +839,7 @@ export function createAudio(opts?: AudioOptions): Audio {
         (howl as Howl & { _preload: boolean })._preload = true;
         howl.load();
       } catch (err) {
+        // A malformed base64 data URI, for example, makes Howler's atob() throw during load().
         onloaderror(undefined, err);
       }
     });
@@ -883,6 +907,14 @@ export function createAudio(opts?: AudioOptions): Audio {
         throw err;
       }
       const touched = [...outgoing, [toId, incoming] as const];
+      // Both ramps are scheduled DIRECTLY on Howler's per-voice GainNode as
+      // piecewise linear ramps. Howl.fade() is not used and no extra GainNodes
+      // are inserted, so there is nothing to re-route. Per-voice gain is
+      // RELATIVE [0,1]; the master is applied exactly once via Howler's
+      // global gain (AUD-B-02), so the curves are NOT scaled by it (that would
+      // attenuate the crossfade to mv²). Outgoing: 1 -> 0 along cos. Incoming:
+      // 0 -> 1 along sin. sin² + cos² = 1 at the sampled points for a
+      // perceptually even transition.
       const now = ctx.currentTime;
       curves ??= { sin: buildCurve(Math.sin), cos: buildCurve(Math.cos) };
       const { sin, cos } = curves;
@@ -891,14 +923,21 @@ export function createAudio(opts?: AudioOptions): Audio {
         if (!gain) continue;
         const entering = voice === incoming;
         const curve = entering ? sin : cos;
-        // Piecewise ramps allow Howler to write per-voice gain during the fade.
-        // Master volume is already applied by Howler's global gain.
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(curve[0] as number, now);
+        // One linear ramp per remaining curve point: the same shape
+        // setValueCurveAtTime renders (it interpolates linearly between points),
+        // but without its exclusive [now, now + dur) window. The spec requires
+        // NotSupportedError for another automation event scheduled inside a curve.
+        // Howler's per-voice gain writes (volume / fade / mute, play(id)) use
+        // setValueAtTime(v, now) and would throw mid-crossfade.
         const last = curve.length - 1;
         for (let i = 1; i <= last; i++) {
+          // `i / last` is exactly 1 for the final point, so it lands on now + dur.
           gain.linearRampToValueAtTime(curve[i] as number, now + dur * (i / last));
         }
+        // Sync Howler's source-of-truth _volume to the ramp's terminal value
+        // so a later unmute or replay re-derives the correct per-voice gain.
         voice._volume = entering ? 1 : 0;
       }
       onAbort = () => {
@@ -907,6 +946,10 @@ export function createAudio(opts?: AudioOptions): Audio {
           // Howler removes the node on unload and changes the id on pool reuse.
           const gain = voice._node?.gain;
           if (!gain || voice._id !== id) continue;
+          // Freeze each surviving ramp at its current value: cancelScheduledValues
+          // THEN setValueAtTime. Cancelling afterwards would remove the hold too.
+          // Sync `_volume` to the frozen position so Howl.mute(false, id)
+          // restores that gain rather than the terminal value.
           gain.cancelScheduledValues(time);
           gain.setValueAtTime(gain.value, time);
           voice._volume = gain.value;
@@ -922,16 +965,29 @@ export function createAudio(opts?: AudioOptions): Audio {
       for (const [id] of outgoing) from.nativeHowl.fade(1, 0, durationMs, id);
       to.nativeHowl.fade(0, 1, durationMs, toId);
     }
+    // Both crossfade paths resolve after the (clamped) duration on completion.
+    // If abort wins, run onAbort() first (freeze the surviving equal-power
+    // ramps; a no-op for the linear path) and resolve early. Both paths clear
+    // the timer and remove the abort listener, so the abort handler cannot
+    // outlive the crossfade (AUD-C-01, prior-wave M1).
     return new Promise<void>((resolve) => {
       let done = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // Claim completion before any Howler callback can re-enter through abort.
+      // First of timer / abort wins, even if a Howler callback fires the other
+      // re-entrantly from inside the winner's side effect.
       const finish = (aborted: boolean): void => {
         if (done) return;
         done = true;
+        // try/finally: if a side effect throws (e.g. an engine rejecting the
+        // equal-power freeze), the promise still settles and nothing stays
+        // armed. During abort or timer dispatch the exception propagates
+        // out of that callback.
         try {
           if (aborted) onAbort();
           else if (!from.disposed) {
+            // Normal completion: stop the captured outgoing voices so a looping
+            // `from` does not play on silently (and is not ramped back up by a
+            // later ping-pong crossfade). After an abort the caller owns both voices.
             for (const [id] of outgoing) from.nativeHowl.stop(id);
           }
         } finally {
