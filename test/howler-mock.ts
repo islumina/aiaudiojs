@@ -124,6 +124,10 @@ export class Howl {
     return this._sounds.find((v) => v._id === id);
   }
 
+  _soundById(id: number): MockVoice | null {
+    return this.voice(id) ?? null;
+  }
+
   private pick(id: number | undefined): MockVoice[] {
     return id === undefined ? this._sounds : this._sounds.filter((v) => v._id === id);
   }

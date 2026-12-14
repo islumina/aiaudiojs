@@ -6,6 +6,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 - A failed or cancelled preload releases its Howl immediately, including when disposal or abort occurs during setup.
 - A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
+- Changing the loop flag in an end listener keeps cancellation attached until the voice actually ends.
 
 ## [0.7.1] - 2026-12-10
 

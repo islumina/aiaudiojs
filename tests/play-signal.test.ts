@@ -60,3 +60,16 @@ it("detaches the abort listener on disposal if configuring a started voice throw
   controller.abort();
   expect(stop).not.toHaveBeenCalled();
 });
+
+it("keeps a voice abortable when its end listener switches off looping", async () => {
+  const sound = await loadFlushed(audio, WAV);
+  const controller = new AbortController();
+  const id = sound.play({ loop: true, signal: controller.signal });
+  sound.nativeHowl.once("end", () => sound.nativeHowl.loop(false, id), id);
+
+  await vi.advanceTimersByTimeAsync(10_001);
+  expect(sound.nativeHowl.loop(id)).toBe(false);
+  expect(sound.nativeHowl.playing(id)).toBe(true);
+  controller.abort();
+  expect(sound.nativeHowl.playing(id)).toBe(false);
+});

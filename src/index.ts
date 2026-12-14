@@ -606,12 +606,14 @@ class SoundImpl implements Sound {
       throw new AudioError("aiaudiojs: play rate must be a finite number");
     }
     const signal = opts?.signal;
-    const howl = this.howl;
+    const howl = this.howl as Howl & { _soundById(id: number): HowlInternalSound | null };
     let id = -1;
     let finish: (() => void) | undefined;
     if (signal !== undefined && !signal.aborted) {
       const onEnd = (): void => {
-        if (!howl.loop(id)) cleanup();
+        // A later-registered end listener may already have changed the loop
+        // flag. Keep cancellation until Howler actually ends or recycles the voice.
+        if (howl._soundById(id)?._ended !== false) cleanup();
       };
       const onAbort = (): void => {
         howl.stop(id);
