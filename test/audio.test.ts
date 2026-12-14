@@ -463,7 +463,7 @@ describe("C. load", () => {
     await expect(promise).rejects.toBeInstanceOf(AudioDisposedError);
   });
 
-  it("C10. Howler emitting `load` synchronously inside `new Howl()` (cache hit) still resolves", async () => {
+  it("C10. Howler emitting `load` synchronously inside `Howl.load()` (cache hit) still resolves", async () => {
     setSyncLoad(true);
     const audio = createAudio({ autoUnlock: false });
     const sound = await audio.load("cached.mp3");
@@ -471,7 +471,7 @@ describe("C. load", () => {
     audio.dispose();
   });
 
-  it("C11. Howler emitting `loaderror` synchronously inside `new Howl()` still rejects with AudioError", async () => {
+  it("C11. Howler emitting `loaderror` synchronously inside `Howl.load()` still rejects with AudioError", async () => {
     setSyncLoad(true);
     setLoadFail(true);
     const audio = createAudio({ autoUnlock: false });

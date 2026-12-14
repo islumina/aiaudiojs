@@ -831,55 +831,48 @@ export function createAudio(opts?: AudioOptions): Audio {
         throw new AudioError("aiaudiojs: url must be a non-empty string");
       }
       if (signal?.aborted === true) throw new DOMException("Load aborted", "AbortError");
-      // First of load / loaderror / abort / dispose to fire wins; the rest are
-      // no-ops. `settle()` reports whether this call won: `cancel` is in
-      // `state.teardown` exactly while the load is unsettled. It also detaches
-      // every listener, so a late Howler `load` (decode finishing AFTER an
-      // abort already rejected) never reaches us and cannot add a SoundImpl
-      // nobody holds to `state.sounds` (REVIEW.md P2, 0.5.8).
-      const settle = (): boolean => {
-        if (!state.teardown.delete(cancel)) return false;
+      let howl: Howl | undefined;
+      // The first event removes the teardown hook. Howler may still deliver
+      // callbacks it captured before off(), including after a failed preload.
+      const settle = (err?: Error): void => {
+        if (!state.teardown.delete(cancel)) return;
         signal?.removeEventListener("abort", onAbort);
-        // This Howl is freshly built here and not yet exposed, so the only
-        // listeners on it are the `onload` / `onloaderror` handlers below; a
-        // bare off() clears every Howler event on it.
-        howl.off();
-        return true;
+        howl?.off();
+        if (err) {
+          howl?.unload();
+          reject(err);
+        } else if (howl) {
+          const sound = new SoundImpl(howl, state);
+          state.sounds.add(sound);
+          resolve(sound);
+        }
       };
-      const fail = (err: Error): void => {
-        if (!settle()) return;
-        howl.unload();
-        reject(err);
-      };
-      const onAbort = (): void => fail(new DOMException("Load aborted", "AbortError"));
-      // dispose() / disposeAll() settle an in-flight load immediately instead
-      // of waiting for Howler's decode (which may never finish).
-      const cancel = (): void => fail(new AudioDisposedError(AUDIO_DISPOSED));
-      const onload = (): void => {
-        if (!settle()) return;
-        const sound = new SoundImpl(howl, state);
-        state.sounds.add(sound);
-        resolve(sound);
-      };
-      const onloaderror = (_id: number, errMsg: unknown): void =>
-        fail(new AudioError(`aiaudiojs: load failed: ${String(errMsg)}`));
-      // The handlers MUST go in the constructor options, not a later once():
-      // Howler can emit `load` / `loaderror` synchronously inside `new Howl()`
-      // (buffer-cache hit, no codec / no extension, Howler.noAudio), and its
-      // _emit only schedules listeners that already exist at emit time — a
-      // once() attached after the constructor returns never fires and the
-      // promise never settles. Howler invokes them via setTimeout, so `howl`
-      // is assigned and `cancel` registered by the time they run.
-      if (signal !== undefined) signal.addEventListener("abort", onAbort, { once: true });
-      let howl: Howl;
-      try {
-        howl = new Howl({ src: [url], preload: true, onload, onloaderror });
-      } catch (err) {
-        signal?.removeEventListener("abort", onAbort);
-        // e.g. a malformed base64 data URI makes Howler's atob() throw.
-        throw new AudioError(`aiaudiojs: load failed: ${String(err)}`);
-      }
+      const onAbort = (): void => settle(new DOMException("Load aborted", "AbortError"));
+      const cancel = (): void => settle(new AudioDisposedError(AUDIO_DISPOSED));
+      const onloaderror = (_id: unknown, err: unknown): void =>
+        settle(new AudioError(`aiaudiojs: load failed: ${String(err)}`));
+
       state.teardown.add(cancel);
+      try {
+        if (signal !== undefined) signal.addEventListener("abort", onAbort, { once: true });
+      } catch (err) {
+        state.teardown.delete(cancel);
+        throw err;
+      }
+      try {
+        if (!state.teardown.has(cancel)) return;
+        howl = new Howl({ src: [url], preload: false, onload: () => settle(), onloaderror });
+        if (!state.teardown.has(cancel)) {
+          howl.unload();
+          return;
+        }
+        // Own the Howl before decoding can throw or call back into the controller.
+        // Howler 2.2.4 also uses this flag for the HTML5 element's preload mode.
+        (howl as Howl & { _preload: boolean })._preload = true;
+        howl.load();
+      } catch (err) {
+        onloaderror(undefined, err);
+      }
     });
   }
 
