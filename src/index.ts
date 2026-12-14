@@ -608,43 +608,45 @@ class SoundImpl implements Sound {
     const signal = opts?.signal;
     const howl = this.howl;
     let id = -1;
-    let onEnd: (() => void) | undefined;
-    let cleanup: (() => void) | undefined;
+    let finish: (() => void) | undefined;
     if (signal !== undefined && !signal.aborted) {
-      onEnd = (): void => {
-        if (!howl.loop(id)) cleanup!();
+      const onEnd = (): void => {
+        if (!howl.loop(id)) cleanup();
       };
       const onAbort = (): void => {
         howl.stop(id);
-        cleanup!();
+        cleanup();
       };
-      cleanup = (): void => {
+      const cleanup = (): void => {
         signal.removeEventListener("abort", onAbort);
-        howl.off("end", onEnd!, id).off("stop", cleanup!, id).off("playerror", cleanup!, id);
-        this._abortCleanups.delete(cleanup!);
+        howl.off("end", onEnd, id).off("stop", cleanup, id).off("playerror", cleanup, id);
+        this._abortCleanups.delete(cleanup);
       };
       signal.addEventListener("abort", onAbort, { once: true });
+      finish = (): void => {
+        if (id === -1 || this._disposed) cleanup();
+        else if (!signal.aborted) {
+          howl.on("end", onEnd, id).on("stop", cleanup, id).on("playerror", cleanup, id);
+          this._abortCleanups.add(cleanup);
+        }
+      };
     }
     // Always start a NEW voice. A bare Howl.play() resumes the single paused,
     // not-ended voice when exactly one exists, and the per-id setters below
     // would then clobber that voice's volume / rate / loop. Naming the
     // `__default` sprite (which Howler always defines; load() adds no sprites)
     // skips that branch and still plays the full buffer.
-    id = this.pend("__default");
-    // Per-id volume is a RELATIVE [0,1] value; the master is applied exactly
-    // once via Howler's global gain (`Howler.volume`). Defaulting this to the
-    // masterVolume would double-attenuate (Howler global × per-id default →
-    // mv²) and make voices started before vs after a master change diverge in
-    // loudness (AUD-B-02). Default is therefore 1, not masterVolume.
-    howl.volume(opts?.volume ?? 1, id);
-    howl.rate(rate, id);
-    howl.loop(looping, id);
-    if (signal?.aborted) {
-      howl.stop(id);
-    } else if (cleanup !== undefined) {
-      howl.on("end", onEnd!, id).on("stop", cleanup, id).on("playerror", cleanup, id);
-      this._abortCleanups.add(cleanup);
+    try {
+      id = this.pend("__default");
+      // Howler applies master gain globally, so per-play volume defaults to 1.
+      howl.volume(opts?.volume ?? 1, id);
+      howl.rate(rate, id);
+      howl.loop(looping, id);
+    } finally {
+      // A configuration failure after play still leaves an abortable voice.
+      finish?.();
     }
+    if (signal?.aborted) howl.stop(id);
     return id;
   }
 

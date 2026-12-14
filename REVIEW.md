@@ -11,6 +11,8 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
+
 - `Sound.play({ signal })` and `Audio.load(url, signal)` attach `signal.addEventListener` before starting a voice or constructing `new Howl(...)` (detaching on constructor throw), so a malformed `signal` never orphans a voice, leaks a `Howl`, or breaks `dispose()`.
 - Dispose and `disposeAll()` are idempotent, unload managed Howls, and reject every in-flight `load()` with `AudioDisposedError` immediately (0.6.0; earlier releases waited for Howler's decode, which may never finish).
 - Web Audio disposal stops active loops and suppresses queued starts even between Howler dispatching a resume and the start callback running (0.7.0). The Howler peer is pinned to 2.2.4 for this and the queued resume fix.
