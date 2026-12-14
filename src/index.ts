@@ -372,23 +372,10 @@ export class AudioDisposedError extends Error {
 // Built once on first equal-power invocation; shared across all Audio instances.
 // ---------------------------------------------------------------------------
 
-let sinCurve: Float32Array | undefined;
-let cosCurve: Float32Array | undefined;
+let curves: { sin: Float32Array; cos: Float32Array } | undefined;
 
-function ensureCurves(): { sin: Float32Array; cos: Float32Array } {
-  if (sinCurve === undefined || cosCurve === undefined) {
-    const N = 64;
-    const s = new Float32Array(N);
-    const c = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-      const t = (i / (N - 1)) * (Math.PI / 2);
-      s[i] = Math.sin(t);
-      c[i] = Math.cos(t);
-    }
-    sinCurve = s;
-    cosCurve = c;
-  }
-  return { sin: sinCurve, cos: cosCurve };
+function buildCurve(wave: (angle: number) => number): Float32Array {
+  return Float32Array.from({ length: 64 }, (_, i) => wave((i / 63) * (Math.PI / 2)));
 }
 
 // ---------------------------------------------------------------------------
@@ -438,11 +425,6 @@ function playing(howl: Howl): HowlInternalSound[] {
     (s) => s._id !== undefined && s._paused !== true && s._ended !== true,
   );
 }
-
-// Web Audio mode: `_node` is a GainNode whose `.gain` IS the per-voice volume
-// param (`bufferSource -> _node -> Howler.masterGain`). HTML5 mode: `_node` is
-// an <audio> element with no `.gain`.
-const hasGain = (s: HowlInternalSound): boolean => s._node?.gain !== undefined;
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -880,34 +862,6 @@ export function createAudio(opts?: AudioOptions): Audio {
     });
   }
 
-  // Schedule an equal-power ramp on one sound's gain and sync Howler's
-  // source-of-truth `_volume` to the ramp's terminal value, so a later
-  // `Howler.mute()` / re-`play()` re-derives the correct gain (not the
-  // pre-crossfade value).
-  function rampSound(
-    s: HowlInternalSound,
-    curve: Float32Array,
-    terminal: number,
-    now: number,
-    dur: number,
-  ): void {
-    const g = s._node?.gain as AudioParam;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(curve[0] as number, now);
-    // One linear ramp per remaining curve point: the same shape
-    // setValueCurveAtTime renders (it interpolates linearly between points),
-    // but without its exclusive [now, now + dur) window. The spec requires
-    // NotSupportedError for ANY other automation call inside a curve, and
-    // Howler's per-voice gain writes (volume / fade / mute, play(id)) are
-    // setValueAtTime(v, now) — they would throw mid-crossfade.
-    const last = curve.length - 1;
-    for (let i = 1; i <= last; i++) {
-      // `i / last` is exactly 1 for the final point, so it lands on now + dur.
-      g.linearRampToValueAtTime(curve[i] as number, now + dur * (i / last));
-    }
-    s._volume = terminal;
-  }
-
   function crossfade(from: Sound, to: Sound, cfOpts: CrossfadeOptions): Promise<void> {
     ck();
     // `?.`: a non-Sound (null / undefined) fails this check too, instead of
@@ -953,8 +907,7 @@ export function createAudio(opts?: AudioOptions): Audio {
     // The stop targets the ids captured now, not the objects' `_id` at
     // completion: Howler recycles an ended voice's Sound object for the next
     // play() with a fresh `_id`, which a lazy read would stop instead.
-    let outgoing = playing(from.nativeHowl);
-    const outgoingIds = outgoing.map((s) => s._id);
+    const outgoing = playing(from.nativeHowl).map((voice) => [voice._id, voice] as const);
     const toId = to.play({ volume: 0, loop: cfOpts.loop ?? false });
     const durationMs = dur * 1000;
     let onAbort = noop;
@@ -962,38 +915,41 @@ export function createAudio(opts?: AudioOptions): Audio {
       // A voice is now live on `to`; any reach-in failure (HTML5 fallback OR a
       // reshaped `_sounds`) must stop it before throwing so no silent orphan
       // voice is left playing (AUD-B-03).
-      let incoming: HowlInternalSound[];
+      let incoming: HowlInternalSound | undefined;
       try {
-        incoming = playing(to.nativeHowl).filter((s) => s._id === toId && hasGain(s));
-        if (incoming.length === 0) throw new AudioError(HTML5_ACTIVE);
+        incoming = playing(to.nativeHowl).find((s) => s._id === toId && s._node?.gain);
+        if (!incoming) throw new AudioError(HTML5_ACTIVE);
       } catch (err) {
         to.stop(toId);
         throw err;
       }
-      outgoing = outgoing.filter(hasGain);
-      // Both ramps are scheduled DIRECTLY on Howler's per-voice GainNode as
-      // piecewise linear ramps (see rampSound); Howl.fade() is not used and no
-      // extra GainNodes are inserted, so there is nothing to re-route. Per-voice
-      // gain is RELATIVE [0,1]; the master is applied exactly once via Howler's
-      // global gain (AUD-B-02), so the curves are NOT scaled by it (that would
-      // attenuate the crossfade to mv²). Outgoing: 1 -> 0 along cos. Incoming:
-      // 0 -> 1 along sin. sin^2 + cos^2 = 1 keeps perceived loudness flat.
+      const touched = [...outgoing, [toId, incoming] as const];
       const now = ctx.currentTime;
-      const { sin, cos } = ensureCurves();
-      for (const s of outgoing) rampSound(s, cos, 0, now, dur);
-      for (const s of incoming) rampSound(s, sin, 1, now, dur);
-      const touched = [...outgoing, ...incoming];
+      const { sin, cos } = (curves ??= { sin: buildCurve(Math.sin), cos: buildCurve(Math.cos) });
+      for (const [, voice] of touched) {
+        const gain = voice._node?.gain;
+        if (!gain) continue;
+        const entering = voice === incoming;
+        const curve = entering ? sin : cos;
+        // Piecewise ramps allow Howler to write per-voice gain during the fade.
+        // Master volume is already applied by Howler's global gain.
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(curve[0] as number, now);
+        const last = curve.length - 1;
+        for (let i = 1; i <= last; i++) {
+          gain.linearRampToValueAtTime(curve[i] as number, now + dur * (i / last));
+        }
+        voice._volume = entering ? 1 : 0;
+      }
       onAbort = () => {
-        // Freeze each ramp at its current value (Web Audio requires
-        // cancelScheduledValues THEN setValueAtTime, in that order) and sync
-        // `_volume` to the frozen position so a later Howler.mute() / unmute()
-        // re-derives the correct gain rather than the terminal.
-        const t = ctx.currentTime;
-        for (const s of touched) {
-          const g = s._node?.gain as AudioParam;
-          g.cancelScheduledValues(t);
-          g.setValueAtTime(g.value, t);
-          s._volume = g.value;
+        const time = ctx.currentTime;
+        for (const [id, voice] of touched) {
+          // Howler removes the node on unload and changes the id on pool reuse.
+          const gain = voice._node?.gain;
+          if (!gain || voice._id !== id) continue;
+          gain.cancelScheduledValues(time);
+          gain.setValueAtTime(gain.value, time);
+          voice._volume = gain.value;
         }
       };
     } else {
@@ -1003,14 +959,14 @@ export function createAudio(opts?: AudioOptions): Audio {
       // this call started, 0 -> 1 — an id-less fade would also ramp up `to`'s
       // other voices (e.g. a voice a previous crossfade faded out). Aborting
       // cannot cancel Howler's fades, so the abort side effect stays a no-op.
-      for (const id of outgoingIds) from.nativeHowl.fade(1, 0, durationMs, id);
+      for (const [id] of outgoing) from.nativeHowl.fade(1, 0, durationMs, id);
       to.nativeHowl.fade(0, 1, durationMs, toId);
     }
     return resolveAfterWithAbort(durationMs, signal, onAbort, () => {
       // Normal completion: stop the ramped outgoing voices so a looping `from`
       // does not play on silently (and is not ramped back up by a later
       // ping-pong crossfade). After an abort the caller owns both voices.
-      if (!from.disposed) for (const id of outgoingIds) from.nativeHowl.stop(id);
+      if (!from.disposed) for (const [id] of outgoing) from.nativeHowl.stop(id);
     });
   }
 
