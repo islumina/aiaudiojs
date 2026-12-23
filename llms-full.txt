@@ -44,7 +44,7 @@ button.addEventListener("click", async () => {
 window.addEventListener("beforeunload", () => audio.disposeAll());
 ```
 
-`autoUnlock` defaults to `true` and attaches `touchend`, `pointerup`, and `keydown` listeners (activation-triggering events per the HTML spec — `touchstart` is not one, so browsers refuse `resume()` from it). Listeners stay attached, retrying on every such gesture, until `resume()` actually leaves the context running. Browsers still require the resume attempt to happen inside a real user gesture; call `audio.unlock()` from your first trusted UI event when in doubt.
+`autoUnlock` defaults to `true` and attaches `touchend`, `pointerup`, and `keydown` listeners (activation-triggering events per the HTML spec — `touchstart` is not one, so browsers refuse `resume()` from it). Each gesture retries `resume()` until the context is running. If Howler has no AudioContext when a gesture arrives, the listeners detach immediately. Browsers still require the resume attempt to happen inside a real user gesture; call `audio.unlock()` from your first trusted UI event when in doubt.
 
 ## Core API
 
@@ -70,9 +70,9 @@ window.addEventListener("beforeunload", () => audio.disposeAll());
 
 - Short index: [`llms.txt`](llms.txt)
 - Full generated context: [`llms-full.txt`](llms-full.txt)
-- Stability contract: [`STABILITY.md`](STABILITY.md)
-- Current review backlog: [`REVIEW.md`](REVIEW.md)
-- Release history: [`CHANGELOG.md`](CHANGELOG.md)
+- Stability contract: [`STABILITY.md`](https://github.com/islumina/aiaudiojs/blob/main/STABILITY.md)
+- Current review backlog: [`REVIEW.md`](https://github.com/islumina/aiaudiojs/blob/main/REVIEW.md)
+- Release history: [`CHANGELOG.md`](https://github.com/islumina/aiaudiojs/blob/main/CHANGELOG.md)
 
 ## License
 
@@ -85,6 +85,18 @@ MIT
 # Changelog
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
+
+## [Unreleased]
+
+- A failed or cancelled preload releases its Howl immediately, including when disposal or abort occurs during setup.
+- A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
+- Changing the loop flag in an end listener keeps cancellation attached until the voice actually ends.
+- Aborting an equal-power crossfade skips disposed and recycled voices and freezes the surviving participants.
+- A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
+- Document that the volume getter returns the controller’s last setting and the setter updates Howler’s shared gain.
+- Document the millisecond overflow check and which outgoing voices receive a linear fade.
+- Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
+- Link the package documentation to stability, review and release notes available outside the npm tarball.
 
 ## [0.7.1] - 2026-12-10
 
@@ -187,7 +199,7 @@ aiaudiojs is on the ai*js 1.0-track surface. Public names remain stable unless a
 
 - Dispatch: aiaudiojs owns no event dispatcher and no mailbox. The callbacks it registers run inside Howler's own (deferred) event dispatch or the `AbortSignal`'s, and a call you make from one of your Howler or abort listeners runs immediately; nothing is queued. `dispose()` / `disposeAll()` always run immediately and are idempotent.
 - Crossfade completion: both curves capture the ids of `from`'s playing voices before `to` starts and stop those ids when the duration elapses, unless `from` was disposed meanwhile; a `from` voice started after the call (including one Howler recycled into an ended voice's pool slot) is left playing. `crossfade(s, s)` stops the old voices of `s` and keeps the new one. The first of completion and abort wins; on abort nothing is stopped and the caller owns both voices.
-- Timers: `Sound.fade()` needs a finite `ms >= 0`; `crossfade()` needs a finite `duration > 0` (seconds). A delay above 2,147,483,647 ms (about 24.8 days) is clamped when handed to `setTimeout`; there is no timer chaining.
+- Timers: `Sound.fade()` needs a finite `ms >= 0`; `crossfade()` needs a positive duration in seconds that remains finite when converted to milliseconds. A delay above 2,147,483,647 ms (about 24.8 days) is clamped when handed to `setTimeout`; there is no timer chaining.
 - Errors: misuse is reported with `AudioError` and a message of the form `aiaudiojs: <subject> must be <constraint>`, checked before any side effect. `load()`, `unlock()` and `fade()` report every failure as a rejection. `play()`, `pause()`, `stop()` and `resume()` throw synchronously. `crossfade()` throws synchronously for a disposed controller, a disposed or non-`Sound` argument, an unexpected Howler shape and the `equal-power` Web Audio preconditions, and rejects for missing options, an invalid `duration` or an already-aborted signal.
 - Disposal: `dispose()` / `disposeAll()` unload every managed `Sound` and reject each in-flight `load()` with `AudioDisposedError`, unloading its Howl.
 

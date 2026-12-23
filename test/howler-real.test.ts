@@ -32,10 +32,10 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// R1. load() when Howler emits load / loaderror inside `new Howl()`
+// R1. load() when Howler emits load / loaderror inside `Howl.load()`
 // ---------------------------------------------------------------------------
 
-describe("R1. load() with a synchronous Howler emit inside the constructor", () => {
+describe("R1. load() with a synchronous Howler emit inside Howl.load()", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fake = installFakeWebAudio("running");
@@ -46,7 +46,7 @@ describe("R1. load() with a synchronous Howler emit inside the constructor", () 
     quietHowler(Howler);
     const p1 = audio.load(WAV);
     expect(await settledWithin(p1, 50)).toBe("resolved");
-    // Cache hit: loadSound -> _emit('load') runs INSIDE new Howl().
+    // Cache hit: loadSound -> _emit('load') runs inside Howl.load().
     const p2 = audio.load(WAV);
     const howls = (Howler as unknown as { _howls: Array<{ state: () => string }> })._howls;
     expect(howls[howls.length - 1]?.state()).toBe("loaded");
@@ -66,7 +66,7 @@ describe("R1. load() with a synchronous Howler emit inside the constructor", () 
     audio.disposeAll();
   });
 
-  it("R1c. a malformed base64 data URI (new Howl throws) rejects with AudioError, not a raw DOMException", async () => {
+  it("R1c. a malformed base64 data URI (preload throws) rejects with AudioError, not a raw DOMException", async () => {
     const audio = createAudio({ autoUnlock: false });
     quietHowler(Howler);
     const err = await audio.load("data:audio/wav;base64,@@@not-base64@@@").catch((e: unknown) => e);

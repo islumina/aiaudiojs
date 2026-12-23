@@ -26,7 +26,7 @@
 //     starts it and fires its per-id `play` event;
 //   - load modes: by default `load` / `loaderror` fire on the next microtask;
 //     manual mode waits for __emitLoad() / __emitLoadError(); sync mode emits
-//     inside the constructor, which reaches only the listeners that exist at
+//     inside Howl.load(), which reaches only the listeners that exist at
 //     that moment (howler's _emit schedules one setTimeout per listener);
 //   - `Howler.ctx` is `null` in ctx-null mode (howler's "no AudioContext").
 //
@@ -96,6 +96,10 @@ export class Howl {
     // listeners BEFORE it calls load().
     if (opts.onload !== undefined) this.on("load", opts.onload);
     if (opts.onloaderror !== undefined) this.on("loaderror", opts.onloaderror);
+    if (opts.preload !== false) this.load();
+  }
+
+  load(): void {
     const event = mode.loadFail ? "loaderror" : "load";
     const msg = mode.loadFail ? "mock error" : undefined;
     if (mode.syncLoad) {
@@ -118,6 +122,10 @@ export class Howl {
 
   private voice(id: number | undefined): MockVoice | undefined {
     return this._sounds.find((v) => v._id === id);
+  }
+
+  _soundById(id: number): MockVoice | null {
+    return this.voice(id) ?? null;
   }
 
   private pick(id: number | undefined): MockVoice[] {
@@ -352,7 +360,7 @@ export function __setManualLoad(v: boolean): void {
   mode.manualLoad = v;
 }
 
-/** Howler emits `load` / `loaderror` inside `new Howl()` (e.g. a cache hit). */
+/** Howler emits `load` / `loaderror` inside `Howl.load()` (e.g. a cache hit). */
 export function __setSyncLoad(v: boolean): void {
   mode.syncLoad = v;
 }

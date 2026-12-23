@@ -31,7 +31,7 @@ button.addEventListener("click", async () => {
 window.addEventListener("beforeunload", () => audio.disposeAll());
 ```
 
-`autoUnlock` defaults to `true` and attaches `touchend`, `pointerup`, and `keydown` listeners (activation-triggering events per the HTML spec — `touchstart` is not one, so browsers refuse `resume()` from it). Listeners stay attached, retrying on every such gesture, until `resume()` actually leaves the context running. Browsers still require the resume attempt to happen inside a real user gesture; call `audio.unlock()` from your first trusted UI event when in doubt.
+`autoUnlock` defaults to `true` and attaches `touchend`, `pointerup`, and `keydown` listeners (activation-triggering events per the HTML spec — `touchstart` is not one, so browsers refuse `resume()` from it). Each gesture retries `resume()` until the context is running. If Howler has no AudioContext when a gesture arrives, the listeners detach immediately. Browsers still require the resume attempt to happen inside a real user gesture; call `audio.unlock()` from your first trusted UI event when in doubt.
 
 ## Core API
 
@@ -57,9 +57,9 @@ window.addEventListener("beforeunload", () => audio.disposeAll());
 
 - Short index: [`llms.txt`](llms.txt)
 - Full generated context: [`llms-full.txt`](llms-full.txt)
-- Stability contract: [`STABILITY.md`](STABILITY.md)
-- Current review backlog: [`REVIEW.md`](REVIEW.md)
-- Release history: [`CHANGELOG.md`](CHANGELOG.md)
+- Stability contract: [`STABILITY.md`](https://github.com/islumina/aiaudiojs/blob/main/STABILITY.md)
+- Current review backlog: [`REVIEW.md`](https://github.com/islumina/aiaudiojs/blob/main/REVIEW.md)
+- Release history: [`CHANGELOG.md`](https://github.com/islumina/aiaudiojs/blob/main/CHANGELOG.md)
 
 ## License
 

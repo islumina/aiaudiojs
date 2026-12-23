@@ -2,6 +2,18 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
+## [Unreleased]
+
+- A failed or cancelled preload releases its Howl immediately, including when disposal or abort occurs during setup.
+- A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
+- Changing the loop flag in an end listener keeps cancellation attached until the voice actually ends.
+- Aborting an equal-power crossfade skips disposed and recycled voices and freezes the surviving participants.
+- A crossfade observes an abort during startup. A failed abort-listener registration rejects without leaving a completion timer that later stops the outgoing voice.
+- Document that the volume getter returns the controller’s last setting and the setter updates Howler’s shared gain.
+- Document the millisecond overflow check and which outgoing voices receive a linear fade.
+- Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
+- Link the package documentation to stability, review and release notes available outside the npm tarball.
+
 ## [0.7.1] - 2026-12-10
 
 - Fixed: `Sound.play({ signal })` now attaches `signal.addEventListener` before starting a Howler voice, and `Audio.load(url, signal)` now attaches `signal.addEventListener` before constructing `new Howl(...)` or registering teardown (detaching it if `new Howl(...)` throws), so a malformed `signal` never orphans a playing voice, constructs an unloaded `Howl`, or throws during `dispose()`.

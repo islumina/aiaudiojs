@@ -31,7 +31,7 @@ button.addEventListener("click", async () => {
 window.addEventListener("beforeunload", () => audio.disposeAll());
 ```
 
-`autoUnlock` 預設為 `true`，會掛上 `touchend`、`pointerup`、`keydown`（HTML 規範中會觸發 user activation 的事件；`touchstart` 不算，瀏覽器會拒絕從它呼叫的 `resume()`）。監聽器會持續保留、每次手勢都重試，直到 `resume()` 真的讓 context 變成 running 才會移除。瀏覽器仍要求 resume 發生在真實 user gesture 內；最保險的做法是在第一個可信 UI 事件中呼叫 `audio.unlock()`。
+`autoUnlock` 預設為 `true`，會掛上 `touchend`、`pointerup`、`keydown`（HTML 規範中會觸發 user activation 的事件；`touchstart` 不算，瀏覽器會拒絕從它呼叫的 `resume()`）。每次手勢都會重試 `resume()`，直到 context 進入 running 狀態才移除監聽器。若手勢發生時 Howler 沒有 AudioContext，也會立即移除監聽器。瀏覽器仍要求 resume 發生在真實 user gesture 內；最保險的做法是在第一個可信 UI 事件中呼叫 `audio.unlock()`。
 
 ## 核心 API
 
@@ -57,9 +57,9 @@ window.addEventListener("beforeunload", () => audio.disposeAll());
 
 - 短索引：[`llms.txt`](llms.txt)
 - 完整生成內容：[`llms-full.txt`](llms-full.txt)
-- 穩定度契約：[`STABILITY.md`](STABILITY.md)
-- 目前 review backlog：[`REVIEW.md`](REVIEW.md)
-- 版本紀錄：[`CHANGELOG.md`](CHANGELOG.md)
+- 穩定度契約：[`STABILITY.md`](https://github.com/islumina/aiaudiojs/blob/main/STABILITY.md)
+- 目前 review backlog：[`REVIEW.md`](https://github.com/islumina/aiaudiojs/blob/main/REVIEW.md)
+- 版本紀錄：[`CHANGELOG.md`](https://github.com/islumina/aiaudiojs/blob/main/CHANGELOG.md)
 
 ## License
 
