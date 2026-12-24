@@ -2,7 +2,7 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
-## [Unreleased]
+## [0.7.2] - 2026-12-23
 
 - A failed or cancelled preload releases its Howl immediately, including when disposal or abort occurs during setup.
 - A synchronous playback failure detaches its abort listener. If Howler already started the voice, it remains abortable and disposal releases its listener.
