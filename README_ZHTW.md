@@ -52,6 +52,12 @@ window.addEventListener("beforeunload", () => audio.disposeAll());
 - `linear` crossfade 交給 `Howl.fade()`。Abort 只會清掉此 wrapper 的 timer，不能取消 Howler 內部 ramp。
 - Crossfade 被 abort 時不會停止任何 voice：abort 之後兩個 voice 都由呼叫端負責；請自行 stop 或重新 fade `from`。
 - URL 會直接交給 Howler；不可信輸入必須先自行驗證。
+- Howler 會根據網址的副檔名或 `data:` URI 的 MIME 類型判斷音訊格式。`blob:` 網址本身不含這些資訊，因此 `load()` 會以 `AudioError`（`No codec support`）拒絕。若 Blob 內是 WAV 音訊，可在網址末尾加上 `#x.wav`，或使用 `data:audio/wav;base64,...` URI。
+
+  ```ts
+  const url = URL.createObjectURL(blob);
+  const sound = await audio.load(url + "#x.wav");
+  ```
 
 ## AI Context
 

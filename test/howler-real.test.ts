@@ -66,6 +66,28 @@ describe("R1. load() with a synchronous Howler emit inside Howl.load()", () => {
     audio.disposeAll();
   });
 
+  it("detects WAV from a blob URL fragment or data URI, but not a bare blob URL", async () => {
+    const audio = createAudio({ autoUnlock: false });
+    quietHowler(Howler);
+    const url = "blob:https://example.org/8b77c063-5414-424b-a902-a5211a596b63";
+    // Stub transport only. Howler selects the codec before sending an XHR.
+    const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
+      this: XMLHttpRequest,
+    ) {
+      this.dispatchEvent(new ProgressEvent("load"));
+    });
+    const failure = audio.load(url);
+    const rejected = expect(failure).rejects.toBeInstanceOf(AudioError);
+    await vi.advanceTimersByTimeAsync(20);
+    await rejected;
+    await expect(failure).rejects.toThrow("No codec support");
+    expect(send).not.toHaveBeenCalled();
+    await loadFlushed(audio, `${url}#x.wav`);
+    expect(send).toHaveBeenCalledTimes(1);
+    await loadFlushed(audio, WAV);
+    audio.disposeAll();
+  });
+
   it("R1c. a malformed base64 data URI (preload throws) rejects with AudioError, not a raw DOMException", async () => {
     const audio = createAudio({ autoUnlock: false });
     quietHowler(Howler);

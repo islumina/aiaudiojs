@@ -2,6 +2,10 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
+## [Unreleased]
+
+- Document how to load synthesised WAV audio using a `blob:` URL with a `#x.wav` fragment or a `data:` URI.
+
 ## [0.7.2] - 2026-12-23
 
 - A failed or cancelled preload releases its Howl immediately, including when disposal or abort occurs during setup.
