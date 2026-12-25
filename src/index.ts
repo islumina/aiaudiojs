@@ -709,6 +709,34 @@ export function createAudio(opts?: AudioOptions): Audio {
     if (disposed) throw new AudioDisposedError(AUDIO_DISPOSED);
   }
 
+  async function resume(detach = noop): Promise<void> {
+    // Real Howler models "no AudioContext" (HTML5 fallback, SSR, jsdom) as
+    // `null`, never `undefined`. Best-effort: a resume() that rejects or throws
+    // synchronously resolves here, and the next gesture retries.
+    const ctx = Howler.ctx;
+    if (!ctx) return detach();
+    try {
+      await ctx.resume();
+      if (ctx.state === "running") {
+        detach();
+        // WebKit never settles suspend() on a context that has not run yet, so
+        // Howler's 30 s auto-suspend stays "suspending" and queues every later
+        // play (howler issue 1524). A suspension that does settle has done so
+        // before this resume. Hand the stuck one back to Howler's own resume path.
+        const h = Howler as unknown as {
+          state: string;
+          _resumeAfterSuspend?: boolean;
+          _autoResume(): void;
+        };
+        if (h.state === "suspending") {
+          h.state = "suspended";
+          h._resumeAfterSuspend = false;
+          h._autoResume();
+        }
+      }
+    } catch {}
+  }
+
   // Wire up autoUnlock. Listen only on events the HTML spec treats as
   // "activation-triggering" (touchend, pointerup, keydown) — `touchstart` is
   // NOT one, so `ctx.resume()` from it is refused by the browser's autoplay
@@ -723,16 +751,7 @@ export function createAudio(opts?: AudioOptions): Audio {
       }
       teardown.delete(detach);
     };
-    const handler = (): void => {
-      const ctx = Howler.ctx;
-      if (ctx == null) {
-        detach();
-        return;
-      }
-      ctx.resume().then(() => {
-        if (ctx.state === "running") detach();
-      }, noop);
-    };
+    const handler = (): void => void resume(detach);
     for (const ev of unlockEvents) {
       document.addEventListener(ev, handler);
     }
@@ -742,9 +761,7 @@ export function createAudio(opts?: AudioOptions): Audio {
   // Wire up resumeOnVisibility.
   if ((opts?.resumeOnVisibility ?? true) && typeof document !== "undefined") {
     const visHandler = (): void => {
-      if (document.visibilityState === "visible") {
-        Howler.ctx?.resume().catch(noop);
-      }
+      if (document.visibilityState === "visible") void resume();
     };
     document.addEventListener("visibilitychange", visHandler);
     teardown.add(() => document.removeEventListener("visibilitychange", visHandler));
@@ -752,14 +769,7 @@ export function createAudio(opts?: AudioOptions): Audio {
 
   async function unlock(): Promise<void> {
     ck();
-    // Real Howler models "no AudioContext" (HTML5 fallback, SSR, jsdom) as
-    // `null`, never `undefined`; `?.` covers both. Best-effort: a resume() that
-    // throws synchronously resolves too, like one that rejects.
-    try {
-      await Howler.ctx?.resume();
-    } catch {
-      // Ignored: unlock() is a best-effort nudge; the next gesture retries.
-    }
+    return resume();
   }
 
   function load(url: string, signal?: AbortSignal): Promise<Sound> {
