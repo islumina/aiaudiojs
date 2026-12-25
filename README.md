@@ -52,6 +52,12 @@ window.addEventListener("beforeunload", () => audio.disposeAll());
 - The `linear` crossfade path delegates to `Howl.fade()`. Aborting clears this wrapper's timer, but Howler's internal ramp cannot be cancelled.
 - Aborting a crossfade stops nothing: after an abort the caller owns both voices; stop or re-fade `from` yourself.
 - URLs are passed directly to Howler. Validate untrusted URLs before calling `load()`.
+- Howler detects the codec from the URL extension or the MIME type of a `data:` URI. A bare `blob:` URL provides neither, so `load()` rejects with `AudioError` (`No codec support`). For a WAV blob, append `#x.wav` or use a `data:audio/wav;base64,...` URI.
+
+  ```ts
+  const url = URL.createObjectURL(blob);
+  const sound = await audio.load(url + "#x.wav");
+  ```
 
 ## AI Context
 
