@@ -2,6 +2,10 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
+## [Unreleased]
+
+- Docs: `llms.txt` is now a short guide with imports, an example and the rules that signatures do not show. `llms-full.txt` no longer repeats the changelog and the contributor rules.
+
 ## [0.7.3] - 2026-12-26
 
 - Fix silent playback on iOS Safari when Howler tries to suspend an unused AudioContext after 30 idle seconds. Unlocking, a gesture or returning to a visible page now releases queued voices once the context runs.
