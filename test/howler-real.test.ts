@@ -686,3 +686,127 @@ describe("Web Audio playback races", () => {
     audio.disposeAll();
   });
 });
+
+describe("Web Audio playback races after 30 idle seconds", () => {
+  const runtime = Howler as typeof Howler & { state: string; _resumeAfterSuspend?: boolean };
+  let audio: Audio;
+  let autoUnlock: boolean;
+  let autoSuspend: boolean;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    autoUnlock = Howler.autoUnlock;
+    autoSuspend = Howler.autoSuspend;
+    Howler.autoUnlock = false;
+    Howler.autoSuspend = true;
+  });
+
+  afterEach(() => {
+    audio.disposeAll();
+    Howler.autoUnlock = autoUnlock;
+    Howler.autoSuspend = autoSuspend;
+    runtime._resumeAfterSuspend = false;
+  });
+
+  async function idle(initial = "suspended") {
+    fake = installFakeWebAudio(initial);
+    audio = createAudio();
+    const ctx = fake.ctx();
+    if (initial === "suspended") {
+      // WebKit never completes the suspension of a context that has never run.
+      vi.spyOn(ctx, "suspend").mockImplementationOnce(() => new Promise<void>(() => {}));
+    }
+    const sound = await loadFlushed(audio, WAV);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(runtime.state).toBe(initial === "suspended" ? "suspending" : "suspended");
+    return { sound, ctx };
+  }
+
+  it("starts a play immediately after unlock", async () => {
+    const { sound, ctx } = await idle();
+    await audio.unlock();
+    sound.play();
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0]?.start).toHaveBeenCalledOnce();
+    expect(Howler.autoSuspend).toBe(true);
+  });
+
+  it("starts a voice queued during unlock exactly once and can idle again", async () => {
+    const { sound, ctx } = await idle();
+    const unlocking = audio.unlock();
+    sound.play();
+    expect(ctx.sources).toHaveLength(0);
+    await unlocking;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0]?.start).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(41_000);
+    expect(runtime.state).toBe("suspended");
+  });
+
+  for (const event of ["pointerup", "visibilitychange"]) {
+    it(`wakes queued playback on ${event}`, async () => {
+      const { sound, ctx } = await idle();
+      sound.play();
+      document.dispatchEvent(new Event(event));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(ctx.sources).toHaveLength(1);
+      expect(ctx.sources[0]?.start).toHaveBeenCalledOnce();
+    });
+  }
+
+  it("leaves a completed suspension to Howler", async () => {
+    const { sound, ctx } = await idle("running");
+    await audio.unlock();
+    expect(runtime.state).toBe("suspended");
+    sound.play();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ctx.sources[0]?.start).toHaveBeenCalledOnce();
+  });
+
+  it("lets a suspension finish while unlock is pending", async () => {
+    fake = installFakeWebAudio("running");
+    audio = createAudio();
+    const ctx = fake.ctx();
+    const sound = await loadFlushed(audio, WAV);
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(ctx, "suspend").mockReturnValueOnce(pending);
+    vi.spyOn(ctx, "resume").mockReturnValueOnce(pending);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const unlocking = audio.unlock();
+    sound.play();
+    expect(runtime.state).toBe("suspending");
+    expect(ctx.sources).toHaveLength(0);
+    finish();
+    await unlocking;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ctx.resume).toHaveBeenCalledTimes(2);
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0]?.start).toHaveBeenCalledOnce();
+  });
+
+  it("stays best-effort when waking Howler throws", async () => {
+    const { ctx } = await idle();
+    const resume = ctx.resume.bind(ctx);
+    vi.spyOn(ctx, "resume")
+      .mockImplementationOnce(resume)
+      .mockImplementationOnce(() => {
+        throw new Error("refused");
+      });
+    await expect(audio.unlock()).resolves.toBeUndefined();
+    expect(ctx.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not start a disposed sound", async () => {
+    const { sound, ctx } = await idle();
+    sound.play();
+    const unlocking = audio.unlock();
+    sound.dispose();
+    await unlocking;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ctx.sources).toHaveLength(0);
+  });
+});

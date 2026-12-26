@@ -16,6 +16,8 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 
 ## Fixed Summary
 
+- After 30 idle seconds before the first gesture, WebKit leaves Howler 2.2.4 stuck in `suspending`, because `suspend()` never settles for a context that has not run (Howler #1524). Once a requested resume leaves the context running, `resume()` in `src/index.ts` hands a stuck state back to Howler's `_autoResume()`, which releases queued voices once. Auto-suspend stays enabled.
+
 - Link the package documentation to stability, review and release notes available outside the npm tarball.
 
 - Document that a gesture also removes auto-unlock listeners when Howler has no AudioContext.
@@ -48,7 +50,7 @@ Current review state after the 2026-12-10 ai*js 0.7.0 pass. Historical fixed ite
 - `autoUnlock` listens on activation-triggering events (`touchend` / `pointerup` / `keydown`) and keeps retrying until `resume()` leaves the context running.
 - `package.json` `exports` nests `types` under `import` / `require` (`require.types` → `dist/index.d.cts`), fixing TS1479 for `node16` / `nodenext` CommonJS consumers; `verify-exports` walks nested conditions and `test/exports.test.ts` type-checks both (0.6.0).
 - The unit suites share one spec-faithful Howler mock (`test/howler-mock.ts`) with play-lock queuing, the bare-`play()` resume branch, sync-emit and `ctx: null` modes, and gain params enforcing the Web Audio curve-overlap and non-finite rules, with a regression test per finding above; `pnpm typecheck` covers `test/` (0.6.0).
-- `dist/index.js` budget is 2,700 B (measured 2,683 B); the reasons are itemised in `scripts/check-size.mjs`.
+- `dist/index.js` budget is 2,700 B (measured 2,698 B); the reasons are itemised in `scripts/check-size.mjs`.
 - JSDoc for `PlayOptions`, `AudioOptions.volume`, `Audio.volume`, `CrossfadeOptions`, `Sound.resume`, `Sound.fade`, `Sound.dispose`, `Audio.dispose` / `disposeAll`, `Audio.load` and `Audio.crossfade` matches implemented behaviour.
 
 ## Verification Baseline

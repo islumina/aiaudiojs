@@ -10,7 +10,7 @@
 pnpm add aiaudiojs howler@2.2.4
 ```
 
-Web Audio 播放競態的修正依賴 Howler 私有的 `_onresume` 佇列和 `_playLock` 旗標，因此 peer dependency 鎖定為 2.2.4。放寬版本範圍前，必須使用新版 Howler 重新執行 `test/howler-real.test.ts` 中的「Web Audio playback races」測試。
+Web Audio 播放競態的修正依賴 Howler 私有的 `_onresume` 佇列和 `_playLock` 旗標，iOS 閒置後無聲的修正則依賴 `state`、`_resumeAfterSuspend` 和 `_autoResume()`，因此 peer dependency 鎖定為 2.2.4。放寬版本範圍前，必須使用新版 Howler 重新執行 `test/howler-real.test.ts` 中的「Web Audio playback races」測試。
 
 ```ts
 import { createAudio } from "aiaudiojs";

@@ -4,6 +4,8 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ## [Unreleased]
 
+- Fix silent playback on iOS Safari when Howler tries to suspend an unused AudioContext after 30 idle seconds. Unlocking, a gesture or returning to a visible page now releases queued voices once the context runs.
+
 - Document how to load synthesised WAV audio using a `blob:` URL with a `#x.wav` fragment or a `data:` URI.
 
 ## [0.7.2] - 2026-12-23

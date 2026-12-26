@@ -431,20 +431,6 @@ function playing(howl: Howl): HowlInternalSound[] {
 }
 
 // ---------------------------------------------------------------------------
-// Internal types
-// ---------------------------------------------------------------------------
-
-interface State {
-  sounds: Set<SoundImpl>;
-  // Hooks dispose() runs: the settle-on-dispose hook of every in-flight
-  // load() (removed once that load settles) and the document-listener
-  // detachers (autoUnlock removes its own once the context is running).
-  teardown: Set<() => void>;
-  masterVolume: number;
-  disposed: boolean;
-}
-
-// ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
 
@@ -457,7 +443,7 @@ const HTML5_ACTIVE =
 
 // Master volume normalisation to [0, 1]. `v >= 0` is false for NaN, -Infinity,
 // negatives and non-numeric input, which all normalise to 0 (silent) — the
-// safe floor — instead of poisoning state.masterVolume and Howler.volume with
+// safe floor — instead of poisoning masterVolume and Howler.volume with
 // NaN (AUD-S-02). +Infinity clamps to the ceiling.
 const clamp = (v: number): number => (v >= 0 ? Math.min(1, v) : 0);
 
@@ -493,7 +479,7 @@ class SoundImpl implements Sound {
 
   constructor(
     private readonly howl: Howl,
-    private readonly state: State,
+    private readonly sounds: Set<SoundImpl>,
   ) {}
 
   get nativeHowl(): Howl {
@@ -673,7 +659,7 @@ class SoundImpl implements Sound {
     const howl = this.howl as Howl & { _webAudio?: boolean; _playLock?: boolean };
     if (howl._webAudio) howl._playLock = false;
     this.howl.unload();
-    this.state.sounds.delete(this);
+    this.sounds.delete(this);
   }
 }
 
@@ -708,18 +694,47 @@ class SoundImpl implements Sound {
  * @public
  */
 export function createAudio(opts?: AudioOptions): Audio {
-  const state: State = {
-    sounds: new Set(),
-    teardown: new Set(),
-    masterVolume: clamp(opts?.volume ?? 1),
-    disposed: false,
-  };
+  const sounds = new Set<SoundImpl>();
+  // Hooks dispose() runs: the settle-on-dispose hook of every in-flight
+  // load() (removed once that load settles) and the document-listener
+  // detachers (autoUnlock removes its own once the context is running).
+  const teardown = new Set<() => void>();
+  let masterVolume = clamp(opts?.volume ?? 1);
+  let disposed = false;
 
   // Propagate initial volume to Howler global.
-  Howler.volume(state.masterVolume);
+  Howler.volume(masterVolume);
 
   function ck(): void {
-    if (state.disposed) throw new AudioDisposedError(AUDIO_DISPOSED);
+    if (disposed) throw new AudioDisposedError(AUDIO_DISPOSED);
+  }
+
+  async function resume(detach = noop): Promise<void> {
+    // Real Howler models "no AudioContext" (HTML5 fallback, SSR, jsdom) as
+    // `null`, never `undefined`. Best-effort: a resume() that rejects or throws
+    // synchronously resolves here, and the next gesture retries.
+    const ctx = Howler.ctx;
+    if (!ctx) return detach();
+    try {
+      await ctx.resume();
+      if (ctx.state === "running") {
+        detach();
+        // WebKit never settles suspend() on a context that has not run yet, so
+        // Howler's 30 s auto-suspend stays "suspending" and queues every later
+        // play (howler issue 1524). A suspension that does settle has done so
+        // before this resume. Hand the stuck one back to Howler's own resume path.
+        const h = Howler as unknown as {
+          state: string;
+          _resumeAfterSuspend?: boolean;
+          _autoResume(): void;
+        };
+        if (h.state === "suspending") {
+          h.state = "suspended";
+          h._resumeAfterSuspend = false;
+          h._autoResume();
+        }
+      }
+    } catch {}
   }
 
   // Wire up autoUnlock. Listen only on events the HTML spec treats as
@@ -734,45 +749,27 @@ export function createAudio(opts?: AudioOptions): Audio {
       for (const ev of unlockEvents) {
         document.removeEventListener(ev, handler);
       }
-      state.teardown.delete(detach);
+      teardown.delete(detach);
     };
-    const handler = (): void => {
-      const ctx = Howler.ctx;
-      if (ctx == null) {
-        detach();
-        return;
-      }
-      ctx.resume().then(() => {
-        if (ctx.state === "running") detach();
-      }, noop);
-    };
+    const handler = (): void => void resume(detach);
     for (const ev of unlockEvents) {
       document.addEventListener(ev, handler);
     }
-    state.teardown.add(detach);
+    teardown.add(detach);
   }
 
   // Wire up resumeOnVisibility.
   if ((opts?.resumeOnVisibility ?? true) && typeof document !== "undefined") {
     const visHandler = (): void => {
-      if (document.visibilityState === "visible") {
-        Howler.ctx?.resume().catch(noop);
-      }
+      if (document.visibilityState === "visible") void resume();
     };
     document.addEventListener("visibilitychange", visHandler);
-    state.teardown.add(() => document.removeEventListener("visibilitychange", visHandler));
+    teardown.add(() => document.removeEventListener("visibilitychange", visHandler));
   }
 
   async function unlock(): Promise<void> {
     ck();
-    // Real Howler models "no AudioContext" (HTML5 fallback, SSR, jsdom) as
-    // `null`, never `undefined`; `?.` covers both. Best-effort: a resume() that
-    // throws synchronously resolves too, like one that rejects.
-    try {
-      await Howler.ctx?.resume();
-    } catch {
-      // Ignored: unlock() is a best-effort nudge; the next gesture retries.
-    }
+    return resume();
   }
 
   function load(url: string, signal?: AbortSignal): Promise<Sound> {
@@ -786,13 +783,13 @@ export function createAudio(opts?: AudioOptions): Audio {
       if (signal?.aborted === true) throw new DOMException("Load aborted", "AbortError");
       let howl: Howl | undefined;
       // The first load / loaderror / abort / dispose settles the promise. Later
-      // calls are no-ops: `cancel` is in `state.teardown` only while the load is pending.
+      // calls are no-ops: `cancel` is in `teardown` only while the load is pending.
       // The winner removes it and detaches every listener. Howler may still
       // deliver callbacks it captured before off(), including after a failed
       // preload. A late load (decode finishing after an abort) therefore cannot
-      // add a SoundImpl nobody holds to `state.sounds` (REVIEW.md P2, 0.5.8).
+      // add a SoundImpl nobody holds to `sounds` (REVIEW.md P2, 0.5.8).
       const settle = (err?: Error): void => {
-        if (!state.teardown.delete(cancel)) return;
+        if (!teardown.delete(cancel)) return;
         signal?.removeEventListener("abort", onAbort);
         // This Howl is freshly built here and not yet exposed, so the only
         // listeners on it are the `onload` / `onloaderror` handlers below.
@@ -802,8 +799,8 @@ export function createAudio(opts?: AudioOptions): Audio {
           howl?.unload();
           reject(err);
         } else if (howl) {
-          const sound = new SoundImpl(howl, state);
-          state.sounds.add(sound);
+          const sound = new SoundImpl(howl, sounds);
+          sounds.add(sound);
           resolve(sound);
         }
       };
@@ -814,15 +811,15 @@ export function createAudio(opts?: AudioOptions): Audio {
       const onloaderror = (_id: unknown, err: unknown): void =>
         settle(new AudioError(`aiaudiojs: load failed: ${String(err)}`));
 
-      state.teardown.add(cancel);
+      teardown.add(cancel);
       try {
         if (signal !== undefined) signal.addEventListener("abort", onAbort, { once: true });
       } catch (err) {
-        state.teardown.delete(cancel);
+        teardown.delete(cancel);
         throw err;
       }
       try {
-        if (!state.teardown.has(cancel)) return;
+        if (!teardown.has(cancel)) return;
         // Install the handlers before howl.load(): a buffer-cache hit, missing
         // codec / extension or Howler.noAudio can emit `load` / `loaderror`
         // synchronously inside it. Howler's _emit schedules only listeners
@@ -830,7 +827,7 @@ export function createAudio(opts?: AudioOptions): Audio {
         // unsettled. It invokes them via setTimeout; by then `howl` is
         // assigned and `cancel` has already been registered.
         howl = new Howl({ src: [url], preload: false, onload: () => settle(), onloaderror });
-        if (!state.teardown.has(cancel)) {
+        if (!teardown.has(cancel)) {
           howl.unload();
           return;
         }
@@ -1004,16 +1001,16 @@ export function createAudio(opts?: AudioOptions): Audio {
   }
 
   function doDispose(): void {
-    if (state.disposed) return;
-    state.disposed = true;
-    for (const sound of state.sounds) {
+    if (disposed) return;
+    disposed = true;
+    for (const sound of sounds) {
       sound.dispose();
     }
-    state.sounds.clear();
+    sounds.clear();
     // Reject in-flight loads and detach the document listeners. A hook that
     // deletes itself while the Set is being iterated is safe.
-    for (const hook of state.teardown) hook();
-    state.teardown.clear();
+    for (const hook of teardown) hook();
+    teardown.clear();
   }
 
   return {
@@ -1021,16 +1018,16 @@ export function createAudio(opts?: AudioOptions): Audio {
     load,
     crossfade,
     get volume(): number {
-      return state.masterVolume;
+      return masterVolume;
     },
     set volume(v: number) {
-      state.masterVolume = clamp(v);
-      Howler.volume(state.masterVolume);
+      masterVolume = clamp(v);
+      Howler.volume(masterVolume);
     },
     dispose: doDispose,
     disposeAll: doDispose,
     get disposed(): boolean {
-      return state.disposed;
+      return disposed;
     },
   };
 }
