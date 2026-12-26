@@ -4,6 +4,7 @@ All notable changes to aiaudiojs are summarized here. Older entries are intentio
 
 ## [Unreleased]
 
+- `engines.node` is now `>=18.0.0` (was `>=22.0.0`). The shipped code runs on Node 18 and 20; only the build and test tools need Node 22. With the old range, `npm install aiaudiojs` on Node 18 or 20 installed 0.6.0 without a warning. CI now loads every entry point on Node 18 and 20.
 - Docs: `llms.txt` is now a short guide with imports, an example and the rules that signatures do not show. `llms-full.txt` no longer repeats the changelog and the contributor rules.
 
 ## [0.7.3] - 2026-12-26
