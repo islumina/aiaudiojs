@@ -2,6 +2,8 @@
 
 Play and crossfade browser game audio with Howler. The wrapper has no event API. Subscribe via sound.nativeHowl.
 
+Install with `npm install aiaudiojs@latest howler@2.2.4`. Without `@latest`, npm on Node 20 or older silently installs the older 0.6.0.
+
 ## Imports
 
 - `aiaudiojs` exports createAudio, AudioError and AudioDisposedError, plus types Audio, Sound, AudioOptions, PlayOptions, CrossfadeOptions and CrossfadeCurve. Install the required peer howler@2.2.4 and add @types/howler for TypeScript. There are no optional peers.
