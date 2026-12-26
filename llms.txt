@@ -1,10 +1,60 @@
 # aiaudiojs
 
-Thin Howler.js wrapper with ai*js lifecycle conventions.
+Play and crossfade browser game audio with Howler. The wrapper has no event API. Subscribe via sound.nativeHowl.
 
-- Start: README.md
-- Stability: https://github.com/islumina/aiaudiojs/blob/main/STABILITY.md
-- Current backlog: https://github.com/islumina/aiaudiojs/blob/main/REVIEW.md
-- Changelog: https://github.com/islumina/aiaudiojs/blob/main/CHANGELOG.md
-- Full generated context: llms-full.txt
-- Rules for AI agents maintaining this repo (repo only, not in the npm package): https://github.com/islumina/aiaudiojs/blob/main/AGENTS.md
+Install with `npm install aiaudiojs howler@2.2.4`.
+
+## Imports
+
+- `aiaudiojs` exports createAudio, AudioError and AudioDisposedError, plus types Audio, Sound, AudioOptions, PlayOptions, CrossfadeOptions and CrossfadeCurve. Install the required peer howler@2.2.4 and add @types/howler for TypeScript. There are no optional peers.
+
+## Example
+
+```ts
+import { createAudio } from "aiaudiojs";
+
+const audio = createAudio({ volume: 0.7 });
+window.addEventListener("pagehide", audio.dispose, { once: true });
+
+async function startGame() {
+  try {
+    await audio.unlock();
+    const menu = await audio.load("/audio/menu.mp3");
+    const id = menu.play({ loop: true, volume: 0 });
+    const [level] = await Promise.all([
+      audio.load("/audio/level.mp3"),
+      menu.fade(0, 1, 500, id),
+    ]);
+    await audio.crossfade(menu, level, { duration: 1.5, loop: true });
+    menu.dispose();
+  } catch (error) {
+    audio.dispose();
+    console.error(error);
+  }
+}
+
+window.addEventListener("click", startGame, { once: true });
+```
+
+## Rules
+
+- Call unlock() during a user gesture. It resolves even if the context is absent or resume fails.
+- Creating a controller or setting audio.volume changes Howler's global gain. The getter returns this controller's last setting, clamped to [0, 1] with NaN mapped to 0.
+- Validate URLs yourself. load checks only for a non-empty string. Aborting a pending load unloads its Howl and rejects with AbortError.
+- Reuse a Sound. Each play() requests a new voice with relative volume 1 by default. A non-finite rate throws AudioError before playback.
+- Aborting playback calls stop(id). Even with an already aborted signal, play requests playback, calls stop and returns the id.
+- Omit the id to pause or stop all voices. resume() resumes all paused voices except ended or pending ones. It returns the last resumed id or -1. resume(id) returns -1 if ineligible.
+- fade takes gains in [0, 1] and finite milliseconds >= 0. Invalid values reject with AudioError. Even a flat fade waits for the timer, which survives disposal.
+- crossfade requires positive seconds that stay finite in milliseconds. Invalid duration rejects with AudioError. Passing a disposed Sound throws AudioError synchronously. Wrap the awaited call in try/catch.
+- crossfade captures playing outgoing ids before starting one incoming voice. Normal completion stops only those ids, even for the same Sound. fade and crossfade cap their timers at 2,147,483,647 ms.
+- The default curve is linear. Use "equal-power" only with Web Audio. It throws AudioError if Howler is suspended or the incoming voice lacks a gain node.
+- An already aborted crossfade signal rejects with AbortError. Aborting mid-transition resolves early and stops neither side. Linear ramps continue. Equal-power freezes surviving gains.
+- sound.dispose() unloads one Sound. audio.dispose() and disposeAll() are identical and idempotent. They unload managed sounds, detach listeners and reject pending loads with AudioDisposedError.
+
+## More
+
+See dist/index.d.ts (ES modules) and dist/index.d.cts (CommonJS) for exact signatures and notes, and README.md for longer explanations.
+
+- https://github.com/islumina/aiaudiojs/blob/main/STABILITY.md
+- https://github.com/islumina/aiaudiojs/blob/main/CHANGELOG.md
+- https://github.com/islumina/aiaudiojs/blob/main/AGENTS.md is for maintaining the repository, not for using the package.

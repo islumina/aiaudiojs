@@ -16,9 +16,7 @@ const checkOnly = process.argv.includes("--check");
 
 const sections = [
   { path: "README.md", title: null },
-  { path: "CHANGELOG.md", title: null },
   { path: "STABILITY.md", title: null },
-  { path: "CONTRIBUTING.md", title: null },
 ];
 
 const header = `# aiaudiojs — full LLM context
@@ -28,7 +26,7 @@ manually; instead edit the underlying source documents and re-run the
 script. The file concatenates the canonical English documentation surface
 so an LLM agent can ingest the full project context in a single fetch.
 
-The short index lives at \`llms.txt\` (see https://llmstxt.org/).
+The short guide lives at \`llms.txt\` (see https://llmstxt.org/).
 
 ---
 `;
