@@ -2,7 +2,9 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-27
+
+The first stable release. The code is the same as in 0.7.4.
 
 ### Documentation
 
