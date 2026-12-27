@@ -2,6 +2,12 @@
 
 All notable changes to aiaudiojs are summarized here. Older entries are intentionally compact so AI agents read current behavior first.
 
+## [Unreleased]
+
+### Documentation
+
+- STABILITY.md states what 1.0 covers.
+
 ## [0.7.4] - 2026-12-26
 
 - Docs: Correct the crossfade examples and clarify unlock behaviour and equal-power gain node requirements.
