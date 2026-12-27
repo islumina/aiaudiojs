@@ -15,7 +15,7 @@ The short guide lives at `llms.txt` (see https://llmstxt.org/).
 
 Thin Web Audio shell over Howler.js with ai*js lifecycle conventions: idempotent `dispose()`, `AbortSignal` support, explicit `unlock()`, and first-class `crossfade()`.
 
-> **Status: 0.7.4 - stable 1.0-track surface.** Howler remains a peer dependency; the package ships the root entry only.
+> **Status: 1.0.0 - stable surface.** Howler remains a peer dependency; the package ships the root entry only.
 
 ## Install
 
@@ -90,7 +90,9 @@ MIT
 
 # Stability
 
-aiaudiojs is on the ai*js 1.0-track surface. Public names remain stable unless a future major release says otherwise.
+## What 1.0 covers
+
+From 1.0.0, every surface marked Stable below, and the behaviour this file documents for it, follows semantic versioning: removing or changing it incompatibly needs a new major version. Nothing in this package is experimental. The known behaviours marked "Kept as the 1.0 behaviour" in the repository's `REVIEW.md` are included. Where one of them differs from a general rule below, `REVIEW.md` describes the exception.
 
 ## Stable API
 
